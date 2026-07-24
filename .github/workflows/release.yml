@@ -1,0 +1,166 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump"
+        required: true
+        default: "patch"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      deploy_after_release:
+        description: "Deploy to production after release"
+        required: false
+        type: boolean
+        default: true
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  tag:
+    name: Tag Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read current version
+        id: current
+        run: echo "version=$(cat VERSION | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Compute new version
+        id: version
+        run: |
+          CURRENT="${{ steps.current.outputs.version }}"
+          BUMP="${{ github.event.inputs.bump }}"
+          case "$BUMP" in
+            patch) NEW=$(echo "$CURRENT" | awk -F. '{printf "%d.%d.%d", $1, $2, $3+1}') ;;
+            minor) NEW=$(echo "$CURRENT" | awk -F. '{printf "%d.%d.0", $1, $2+1, $3}') ;;
+            major) NEW=$(echo "$CURRENT" | awk -F. '{printf "%d.0.0", $1+1, $2, $3}') ;;
+          esac
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+          echo "tag=v$NEW" >> "$GITHUB_OUTPUT"
+
+      - name: Update VERSION file
+        run: |
+          echo "${{ steps.version.outputs.version }}" > VERSION
+          git config user.name "Release Bot"
+          git config user.email "release@your-username"
+          git add VERSION
+          git commit -m "chore: bump version to ${{ steps.version.outputs.version }}"
+
+      - name: Create and push tag
+        run: |
+          git tag -a "${{ steps.version.outputs.tag }}" -m "Release ${{ steps.version.outputs.tag }}"
+          git push origin main
+          git push origin "${{ steps.version.outputs.tag }}"
+
+  build:
+    name: Build and Push Release Images
+    needs: [tag]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      matrix:
+        service:
+          - name: orchestrator
+            file: orchestrator/Dockerfile
+          - name: text-worker
+            file: workers/text/Dockerfile
+          - name: vision-worker
+            file: workers/vision/Dockerfile
+          - name: audio-worker
+            file: workers/audio/Dockerfile
+          - name: gateway
+            file: api-gateway/Dockerfile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.service.file }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service.name }}:${{ needs.tag.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.service.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy Release
+    if: ${{ github.event.inputs.deploy_after_release == 'true' }}
+    needs: [tag, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.SSH_KEY }}
+          known_hosts: ${{ secrets.KNOWN_HOSTS }}
+
+      - name: Deploy release
+        run: |
+          TAG="${{ needs.tag.outputs.tag }}"
+          ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} "
+            set -e
+            cd /opt/app
+
+            # Pull release images
+            docker pull ghcr.io/${{ github.repository_owner }}/orchestrator:\$TAG
+            docker pull ghcr.io/${{ github.repository_owner }}/text-worker:\$TAG
+            docker pull ghcr.io/${{ github.repository_owner }}/vision-worker:\$TAG
+            docker pull ghcr.io/${{ github.repository_owner }}/audio-worker:\$TAG
+            docker pull ghcr.io/${{ github.repository_owner }}/gateway:\$TAG
+
+            # Deploy
+            export ORCHESTRATOR_IMAGE=ghcr.io/${{ github.repository_owner }}/orchestrator:\$TAG
+            export TEXT_WORKER_IMAGE=ghcr.io/${{ github.repository_owner }}/text-worker:\$TAG
+            export VISION_WORKER_IMAGE=ghcr.io/${{ github.repository_owner }}/vision-worker:\$TAG
+            export AUDIO_WORKER_IMAGE=ghcr.io/${{ github.repository_owner }}/audio-worker:\$TAG
+            export GATEWAY_IMAGE=ghcr.io/${{ github.repository_owner }}/gateway:\$TAG
+
+            docker compose -f docker-compose.prod.yml -f docker-compose.images.yml up -d --no-build --remove-orphans
+
+            # Health check
+            for i in \$(seq 1 12); do
+              if bash scripts/healthcheck.sh 2>/dev/null; then
+                echo 'Health check passed'
+                break
+              fi
+              sleep 10
+            done
+
+            # Smoke test
+            bash scripts/smoke-test.sh
+
+            # Record
+            echo \"\$(date -Iseconds) released \$TAG\" >> /var/log/deployments.log
+          "

@@ -1,0 +1,313 @@
+version: "3.8"
+
+x-worker-defaults: &worker-defaults
+  restart: unless-stopped
+  volumes:
+    - ~/.cache/huggingface:/root/.cache/huggingface
+  depends_on:
+    jaeger:
+      condition: service_started
+
+services:
+  # ==============================
+  # Observability
+  # ==============================
+  jaeger:
+    image: jaegertracing/all-in-one:1.53
+    container_name: jaeger
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: prometheus
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./ops/alert.rules.yml:/etc/prometheus/alert.rules.yml
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+    depends_on:
+      - orchestrator
+      - text-worker-1
+      - text-worker-2
+      - vision-worker-1
+      - audio-worker-1
+      - gateway
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 64M
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    ports:
+      - "9093:9093"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+        reservations:
+          memory: 32M
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: grafana
+    volumes:
+      - ./ops/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml
+      - ./ops/grafana-dashboard.json:/var/lib/grafana/dashboards/scalability.json
+      - ./ops/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 64M
+
+  # ==============================
+  # Text Worker Pool (2 replicas)
+  # ==============================
+  text-worker-1:
+    <<: *worker-defaults
+    build:
+      context: .
+      dockerfile: workers/text/Dockerfile
+    container_name: text-worker-1
+    expose: ["50061", "8003"]
+    environment:
+      - GRPC_PORT=50061
+      - METRICS_PORT=8003
+      - MODEL_CONFIG=/config/models.yaml
+      - JAEGER_HOST=jaeger
+      - HF_ACCESS_TOKEN=${HF_ACCESS_TOKEN}
+      - QUANTIZATION=int8
+      - MAX_CONCURRENT=2
+      - MODEL_CACHE_SIZE=1
+      - WORKER_MEMORY_LIMIT=1073741824
+      - OMP_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
+      - NUMEXPR_NUM_THREADS=1
+    volumes:
+      - ./workers/text/models.yaml:/config/models.yaml
+    shm_size: 256M
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 768M
+        reservations:
+          cpus: "0.5"
+          memory: 384M
+    memswap_limit: 0
+    oom_score_adj: 500
+
+  text-worker-2:
+    <<: *worker-defaults
+    build:
+      context: .
+      dockerfile: workers/text/Dockerfile
+    container_name: text-worker-2
+    expose: ["50062", "8004"]
+    environment:
+      - GRPC_PORT=50062
+      - METRICS_PORT=8004
+      - MODEL_CONFIG=/config/models.yaml
+      - JAEGER_HOST=jaeger
+      - HF_ACCESS_TOKEN=${HF_ACCESS_TOKEN}
+      - QUANTIZATION=int8
+      - MAX_CONCURRENT=2
+      - MODEL_CACHE_SIZE=1
+      - WORKER_MEMORY_LIMIT=1073741824
+      - OMP_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
+      - NUMEXPR_NUM_THREADS=1
+    volumes:
+      - ./workers/text/models.yaml:/config/models.yaml
+    shm_size: 256M
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 768M
+        reservations:
+          cpus: "0.5"
+          memory: 384M
+    memswap_limit: 0
+    oom_score_adj: 500
+
+  # ==============================
+  # Vision Worker Pool (1 replica)
+  # ==============================
+  vision-worker-1:
+    <<: *worker-defaults
+    build:
+      context: .
+      dockerfile: workers/vision/Dockerfile
+    container_name: vision-worker-1
+    expose: ["50063", "8005"]
+    environment:
+      - GRPC_PORT=50063
+      - METRICS_PORT=8005
+      - MODEL_CONFIG=/config/models.yaml
+      - JAEGER_HOST=jaeger
+      - QUANTIZATION=int8
+      - MAX_CONCURRENT=1
+      - MODEL_CACHE_SIZE=1
+      - WORKER_MEMORY_LIMIT=1073741824
+    volumes:
+      - ./workers/vision/models.yaml:/config/models.yaml
+    shm_size: 128M
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    memswap_limit: 0
+    oom_score_adj: 500
+
+  # ==============================
+  # Audio Worker Pool (1 replica)
+  # ==============================
+  audio-worker-1:
+    <<: *worker-defaults
+    build:
+      context: .
+      dockerfile: workers/audio/Dockerfile
+    container_name: audio-worker-1
+    expose: ["50064", "8006"]
+    environment:
+      - GRPC_PORT=50064
+      - METRICS_PORT=8006
+      - MODEL_CONFIG=/config/models.yaml
+      - JAEGER_HOST=jaeger
+      - QUANTIZATION=int8
+      - MAX_CONCURRENT=1
+      - MODEL_CACHE_SIZE=1
+      - WORKER_MEMORY_LIMIT=536870912
+    volumes:
+      - ./workers/audio/models.yaml:/config/models.yaml
+    shm_size: 64M
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384M
+        reservations:
+          cpus: "0.25"
+          memory: 192M
+    memswap_limit: 0
+    oom_score_adj: 500
+
+  # ==============================
+  # Orchestrator
+  # ==============================
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    container_name: orchestrator
+    expose: ["50051", "8002"]
+    environment:
+      - WORKER_CONFIG=/config/workers.yaml
+      - GRPC_PORT=50051
+      - METRICS_PORT=8002
+      - JAEGER_HOST=jaeger
+    volumes:
+      - ./orchestrator/workers.yaml:/config/workers.yaml
+    restart: unless-stopped
+    depends_on:
+      text-worker-1:
+        condition: service_started
+      text-worker-2:
+        condition: service_started
+      vision-worker-1:
+        condition: service_started
+      audio-worker-1:
+        condition: service_started
+      jaeger:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
+    memswap_limit: 0
+    oom_score_adj: 250
+
+  # ==============================
+  # API Gateway
+  # ==============================
+  gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - ORCHESTRATOR_HOST=orchestrator
+      - ORCHESTRATOR_PORT=50051
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_KEY=${SUPABASE_KEY}
+      - JAEGER_HOST=jaeger
+    restart: always
+    depends_on:
+      orchestrator:
+        condition: service_started
+      jaeger:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
+    memswap_limit: 0
+    oom_score_adj: 250
+
+  # ==============================
+  # Cloudflare Tunnel
+  # ==============================
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared-tunnel
+    restart: unless-stopped
+    command: tunnel run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - gateway
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+        reservations:
+          memory: 16M

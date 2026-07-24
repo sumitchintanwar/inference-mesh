@@ -1,0 +1,92 @@
+version: '3.8'
+
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - API_KEYS=secret-key-1,secret-key-2
+      - WORKER_SERVICE=dns:///worker-service:50061
+    depends_on:
+      - worker-1
+      - worker-2
+      - worker-3
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  worker-1:
+    build:
+      context: .
+      dockerfile: docker/worker/Dockerfile
+    environment:
+      - WORKER_PORT=50061
+      - MODEL_ID=model-1
+    networks:
+      default:
+        aliases:
+          - worker-service
+    ports:
+      - "50061:50061"
+    volumes:
+      - model_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(); s.settimeout(5); s.connect(('127.0.0.1', 50061)); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  worker-2:
+    build:
+      context: .
+      dockerfile: docker/worker/Dockerfile
+    environment:
+      - WORKER_PORT=50061
+      - MODEL_ID=model-2
+    networks:
+      default:
+        aliases:
+          - worker-service
+    ports:
+      - "50062:50061"
+    volumes:
+      - model_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(); s.settimeout(5); s.connect(('127.0.0.1', 50061)); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  worker-3:
+    build:
+      context: .
+      dockerfile: docker/worker/Dockerfile
+    environment:
+      - WORKER_PORT=50061
+      - MODEL_ID=model-3
+    networks:
+      default:
+        aliases:
+          - worker-service
+    ports:
+      - "50063:50061"
+    volumes:
+      - model_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(); s.settimeout(5); s.connect(('127.0.0.1', 50061)); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  model_cache:

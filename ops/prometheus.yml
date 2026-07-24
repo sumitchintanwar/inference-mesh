@@ -1,0 +1,43 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alert.rules.yml
+
+scrape_configs:
+  - job_name: orchestrator
+    static_configs:
+      - targets:
+          - "orchestrator:8002"
+        labels:
+          service: orchestrator
+
+  - job_name: text-worker
+    static_configs:
+      - targets:
+          - "text-worker-1:8003"
+          - "text-worker-2:8004"
+        labels:
+          service: text-worker
+
+  - job_name: vision-worker
+    static_configs:
+      - targets:
+          - "vision-worker-1:8005"
+        labels:
+          service: vision-worker
+
+  - job_name: audio-worker
+    static_configs:
+      - targets:
+          - "audio-worker-1:8006"
+        labels:
+          service: audio-worker
+
+  - job_name: gateway
+    static_configs:
+      - targets:
+          - "gateway:8000"
+        labels:
+          service: gateway

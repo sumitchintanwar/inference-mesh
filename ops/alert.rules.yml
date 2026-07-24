@@ -1,0 +1,111 @@
+groups:
+  - name: queue
+    rules:
+      - alert: QueueDepthHigh
+        expr: orchestrator_queue_depth / orchestrator_queue_max > 0.8
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Queue depth exceeds 80% for {{ $labels.modality }}"
+          description: "Queue {{ $labels.modality }} is at {{ $value | humanizePercentage }} capacity"
+
+      - alert: QueueFull
+        expr: orchestrator_queue_depth >= orchestrator_queue_max
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Queue full for {{ $labels.modality }}"
+          description: "Queue {{ $labels.modality }} is completely full. Requests are being dropped."
+
+  - name: workers
+    rules:
+      - alert: NoHealthyWorkers
+        expr: orchestrator_healthy_workers == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "No healthy workers for {{ $labels.modality }}"
+          description: "All workers for {{ $labels.modality }} are unhealthy. Requests will fail."
+
+      - alert: WorkerPoolDegraded
+        expr: orchestrator_healthy_workers < orchestrator_workers_total
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker pool degraded for {{ $labels.modality }}"
+          description: "{{ $labels.modality }} has {{ $value }} healthy workers out of {{ $labels.workers_total }}"
+
+  - name: latency
+    rules:
+      - alert: HighLatencyP99
+        expr: histogram_quantile(0.99, rate(orchestrator_request_duration_seconds_bucket[5m])) > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P99 latency exceeds 5s for {{ $labels.modality }}"
+          description: "P99 latency for {{ $labels.modality }} is {{ $value }}s"
+
+      - alert: HighLatencyP50
+        expr: histogram_quantile(0.50, rate(orchestrator_request_duration_seconds_bucket[5m])) > 2
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P50 latency exceeds 2s for {{ $labels.modality }}"
+          description: "P50 latency for {{ $labels.modality }} is {{ $value }}s"
+
+  - name: errors
+    rules:
+      - alert: ElevatedErrorRate
+        expr: rate(orchestrator_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Errors detected for {{ $labels.modality }}"
+          description: "Error rate for {{ $labels.modality }}: {{ $value }} errors/s, type: {{ $labels.error_type }}"
+
+      - alert: HighErrorRate
+        expr: rate(orchestrator_errors_total[5m]) / rate(orchestrator_requests_total[5m]) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Error rate exceeds 5% for {{ $labels.modality }}"
+          description: "Error rate for {{ $labels.modality }} is {{ $value | humanizePercentage }}"
+
+  - name: worker_resources
+    rules:
+      - alert: WorkerMemoryHigh
+        expr: worker_memory_bytes / 1e9 > 1.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker memory exceeds 1.5GB for {{ $labels.service }}"
+          description: "{{ $labels.service }} memory usage: {{ $value | humanize1024 }}"
+
+      - alert: WorkerGpuUtilizationLow
+        expr: worker_gpu_utilization < 10
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "GPU utilization below 10% for {{ $labels.service }}"
+          description: "{{ $labels.service }} GPU {{ $labels.gpu_index }}: {{ $value }}%"
+
+  - name: gateway
+    rules:
+      - alert: GatewayHighErrorRate
+        expr: rate(gateway_http_requests_total{status=~"5.."}[5m]) / rate(gateway_http_requests_total[5m]) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Gateway 5xx error rate exceeds 5%"
+          description: "Gateway error rate: {{ $value | humanizePercentage }}"

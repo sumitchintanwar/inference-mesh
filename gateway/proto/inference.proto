@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package inference;
+
+option go_package = "github.com/username/inferencemesh/gateway/proto/inferencepb";
+
+service Inference {
+  rpc Generate(Request) returns (Response);
+  rpc GenerateStream(Request) returns (stream Token);
+  rpc HealthCheck(HealthRequest) returns (HealthResponse);
+}
+
+message Request {
+  string model = 1;
+  string prompt = 2;
+  int32 max_tokens = 3;
+}
+
+message Response {
+  string text = 1;
+  double latency = 2;
+}
+
+message Token {
+  string token = 1;
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  bool healthy = 1;
+  string status = 2;
+  int32 active_requests = 3;
+  int32 pending_queue = 4;
+}

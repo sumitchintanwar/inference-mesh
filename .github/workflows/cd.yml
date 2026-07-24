@@ -1,0 +1,139 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Deploy a specific version tag (e.g., v1.2.3 or abc1234). Default: latest"
+        required: false
+        default: "latest"
+      rollback:
+        description: "Rollback to previous deployment"
+        required: false
+        type: boolean
+        default: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_OWNER: ${{ github.repository_owner }}
+  COMPOSE_FILE: docker-compose.prod.yml
+  COMPOSE_IMAGES: docker-compose.images.yml
+  DEPLOY_DIR: /opt/app
+
+jobs:
+  deploy:
+    name: Deploy
+    if: >
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine image tags
+        id: tags
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+            if [ "$VERSION" = "latest" ]; then
+              TAG="latest"
+            else
+              TAG="$VERSION"
+            fi
+          else
+            # Use the short SHA from the triggering workflow
+            SHA="${{ github.event.workflow_run.head_sha }}"
+            TAG="${SHA:0:7}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ORCHESTRATOR_IMAGE=$REGISTRY/$IMAGE_OWNER/orchestrator:$TAG" >> "$GITHUB_OUTPUT"
+          echo "TEXT_WORKER_IMAGE=$REGISTRY/$IMAGE_OWNER/text-worker:$TAG" >> "$GITHUB_OUTPUT"
+          echo "VISION_WORKER_IMAGE=$REGISTRY/$IMAGE_OWNER/vision-worker:$TAG" >> "$GITHUB_OUTPUT"
+          echo "AUDIO_WORKER_IMAGE=$REGISTRY/$IMAGE_OWNER/audio-worker:$TAG" >> "$GITHUB_OUTPUT"
+          echo "GATEWAY_IMAGE=$REGISTRY/$IMAGE_OWNER/gateway:$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.SSH_KEY }}
+          known_hosts: ${{ secrets.KNOWN_HOSTS }}
+
+      - name: Pre-deploy health check
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} \
+            "cd $DEPLOY_DIR && bash scripts/healthcheck.sh --json 2>/dev/null || echo 'Pre-deploy check: no baseline'"
+
+      - name: Deploy via SSH
+        if: ${{ !github.event.inputs.rollback }}
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} "
+            set -e
+            cd $DEPLOY_DIR
+
+            # Pull images
+            echo 'Pulling images...'
+            docker pull ${{ steps.tags.outputs.ORCHESTRATOR_IMAGE }}
+            docker pull ${{ steps.tags.outputs.TEXT_WORKER_IMAGE }}
+            docker pull ${{ steps.tags.outputs.VISION_WORKER_IMAGE }}
+            docker pull ${{ steps.tags.outputs.AUDIO_WORKER_IMAGE }}
+            docker pull ${{ steps.tags.outputs.GATEWAY_IMAGE }}
+
+            # Deploy with image override
+            echo 'Deploying...'
+            export ORCHESTRATOR_IMAGE=${{ steps.tags.outputs.ORCHESTRATOR_IMAGE }}
+            export TEXT_WORKER_IMAGE=${{ steps.tags.outputs.TEXT_WORKER_IMAGE }}
+            export VISION_WORKER_IMAGE=${{ steps.tags.outputs.VISION_WORKER_IMAGE }}
+            export AUDIO_WORKER_IMAGE=${{ steps.tags.outputs.AUDIO_WORKER_IMAGE }}
+            export GATEWAY_IMAGE=${{ steps.tags.outputs.GATEWAY_IMAGE }}
+
+            docker compose -f $COMPOSE_FILE -f $COMPOSE_IMAGES up -d --no-build --remove-orphans
+            echo 'Deploy command sent'
+          "
+
+      - name: Rollback
+        if: ${{ github.event.inputs.rollback }}
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} "
+            set -e
+            cd $DEPLOY_DIR
+            bash scripts/rollback.sh all
+          "
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 12); do
+            echo "Health check attempt $i/12..."
+            if ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} \
+              "cd $DEPLOY_DIR && bash scripts/healthcheck.sh 2>&1"; then
+              echo "All services healthy"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Health check failed after 12 attempts"
+          exit 1
+
+      - name: Smoke test
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} \
+            "cd $DEPLOY_DIR && bash scripts/smoke-test.sh 2>&1"
+
+      - name: Record deployment
+        if: success()
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} "
+            echo \"$(date -Iseconds) deployed ${{ steps.tags.outputs.ORCHESTRATOR_IMAGE }}\" >> /var/log/deployments.log
+          "
+          echo "Deployment of ${{ steps.tags.outputs.tag }} completed successfully"
+
+      - name: Rollback on failure
+        if: failure() && github.event_name != 'workflow_dispatch'
+        run: |
+          echo "Deployment failed, rolling back..."
+          ssh -o StrictHostKeyChecking=no ${{ secrets.USERNAME }}@${{ secrets.HOST }} \
+            "cd $DEPLOY_DIR && bash scripts/rollback.sh all 2>&1" || echo "Rollback failed"

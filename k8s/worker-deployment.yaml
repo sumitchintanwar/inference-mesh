@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  labels:
+    app: inferencemesh
+    component: worker
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: inferencemesh
+      component: worker
+  template:
+    metadata:
+      labels:
+        app: inferencemesh
+        component: worker
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+      - name: worker
+        image: inferencemesh-worker:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 50061
+        envFrom:
+        - configMapRef:
+            name: inferencemesh-config
+        env:
+        - name: MODEL_ID
+          valueFrom:
+            configMapKeyRef:
+              name: inferencemesh-config
+              key: MODEL_NAME
+        resources:
+          requests:
+            cpu: 500m
+            memory: 2Gi
+          limits:
+            cpu: 2000m
+            memory: 4Gi
+        # TCP socket check to verify gRPC server is listening
+        livenessProbe:
+          exec:
+            command:
+            - python
+            - "-c"
+            - "import socket; s=socket.socket(); s.settimeout(2); s.connect(('127.0.0.1', 50061)); s.close()"
+          initialDelaySeconds: 30
+          periodSeconds: 15
+        readinessProbe:
+          exec:
+            command:
+            - python
+            - "-c"
+            - "import socket; s=socket.socket(); s.settimeout(2); s.connect(('127.0.0.1', 50061)); s.close()"
+          initialDelaySeconds: 10
+          periodSeconds: 10

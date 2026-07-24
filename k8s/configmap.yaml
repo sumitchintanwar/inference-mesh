@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inferencemesh-config
+  labels:
+    app: inferencemesh
+data:
+  MODEL_NAME: "default-model"
+  WORKER_PORT: "50061"
+  MAX_TOKENS: "256"
+  PORT: "8080"
+  WORKER_SERVICE: "dns:///worker-service:50061"

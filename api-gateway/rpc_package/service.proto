@@ -1,0 +1,253 @@
+syntax = "proto3";
+
+package inference.v1;
+
+// ==========================================================================
+// Capability Discovery
+// ==========================================================================
+
+service Discovery {
+  rpc GetCapabilities (CapabilitiesRequest) returns (CapabilitiesResponse);
+}
+
+message CapabilitiesRequest {
+  string client_version = 1;
+}
+
+message CapabilitiesResponse {
+  string service_name = 1;
+  string service_version = 2;
+  repeated ModelCapability models = 3;
+  map<string, string> metadata = 4;
+}
+
+message ModelCapability {
+  string model_id = 1;
+  string model_name = 2;
+  repeated string features = 3;
+  bool streaming = 4;
+  int32 max_context_length = 5;
+  bool requires_token = 6;
+  int32 max_batch_size = 7;
+  int32 max_input_images = 8;
+  int32 max_audio_seconds = 9;
+  repeated string supported_params = 10;
+}
+
+// ==========================================================================
+// Auth
+// ==========================================================================
+
+message AuthToken {
+  string service = 1;
+  string subject = 2;
+  int64 issued_at = 3;
+  int64 expires_at = 4;
+  repeated string scopes = 5;
+}
+
+// ==========================================================================
+// Error Model
+// ==========================================================================
+
+message ErrorInfo {
+  string reason = 1;
+  string domain = 2;
+  map<string, string> metadata = 3;
+}
+
+message RetryInfo {
+  int64 retry_delay_ms = 1;
+}
+
+message RequestInfo {
+  string request_id = 1;
+  string serving_data = 2;
+}
+
+message DebugInfo {
+  string detail = 1;
+  repeated string stack_entries = 2;
+}
+
+message ErrorDetail {
+  ErrorInfo info = 1;
+  RetryInfo retry = 2;
+  RequestInfo request = 3;
+  DebugInfo debug = 4;
+}
+
+// ==========================================================================
+// Streaming Control
+// ==========================================================================
+
+message StreamControl {
+  int32 backpressure_hint = 1;
+  bool cancel = 2;
+  string resume_token = 3;
+}
+
+// ==========================================================================
+// Chunked Payload (large image/audio)
+// ==========================================================================
+
+message ChunkMetadata {
+  string upload_id = 1;
+  int64 total_size = 2;
+  int32 chunk_size = 3;
+  int32 total_chunks = 4;
+  string mime_type = 5;
+  string filename = 6;
+}
+
+message Chunk {
+  string upload_id = 1;
+  int32 chunk_index = 2;
+  bytes data = 3;
+  bool is_last = 4;
+  ChunkMetadata metadata = 5;
+}
+
+service ChunkUpload {
+  rpc Upload (stream Chunk) returns (ChunkUploadResponse);
+}
+
+message ChunkUploadResponse {
+  string upload_id = 1;
+  int32 chunks_received = 2;
+  bool complete = 3;
+}
+
+// ==========================================================================
+// Shared Types
+// ==========================================================================
+
+message Message {
+  string role = 1;
+  string text = 2;
+  repeated Asset assets = 3;
+}
+
+message Asset {
+  enum Type {
+    IMAGE = 0;
+    AUDIO = 1;
+  }
+  Type type = 1;
+  oneof source {
+    bytes inline_data = 2;
+    string url = 3;
+    string upload_id = 4;
+  }
+  string mime_type = 5;
+}
+
+message GenerationParams {
+  float temperature = 1;
+  int32 max_tokens = 2;
+  bool stream = 3;
+  float top_p = 4;
+  float presence_penalty = 5;
+  float frequency_penalty = 6;
+  int32 seed = 7;
+  map<string, string> extra_params = 8;
+}
+
+message Usage {
+  int32 prompt_tokens = 1;
+  int32 completion_tokens = 2;
+  int32 total_tokens = 3;
+}
+
+// ==========================================================================
+// Text Service
+// ==========================================================================
+
+service TextService {
+  rpc Generate (GenerateTextRequest) returns (stream GenerateTextResponse);
+  rpc GetCapabilities (CapabilitiesRequest) returns (CapabilitiesResponse);
+}
+
+message GenerateTextRequest {
+  string model_id = 1;
+  repeated Message messages = 2;
+  GenerationParams params = 3;
+  string session_id = 4;
+  string request_id = 5;
+  string resume_token = 6;
+}
+
+message GenerateTextResponse {
+  oneof stream_message {
+    string text = 1;
+    StreamControl control = 2;
+    Usage usage = 3;
+    ErrorDetail error = 4;
+  }
+}
+
+// ==========================================================================
+// Vision Service
+// ==========================================================================
+
+service VisionService {
+  rpc DescribeImage (VisionRequest) returns (VisionResponse);
+  rpc GetCapabilities (CapabilitiesRequest) returns (CapabilitiesResponse);
+}
+
+message VisionRequest {
+  string model_id = 1;
+  oneof image_source {
+    bytes image_data = 2;
+    string image_url = 3;
+    string image_upload_id = 4;
+  }
+  string prompt = 5;
+  string request_id = 6;
+}
+
+message VisionResponse {
+  oneof response {
+    string text = 1;
+    ErrorDetail error = 2;
+    Usage usage = 3;
+  }
+}
+
+// ==========================================================================
+// Audio Service
+// ==========================================================================
+
+service AudioService {
+  rpc Transcribe (AudioRequest) returns (AudioResponse);
+  rpc GetCapabilities (CapabilitiesRequest) returns (CapabilitiesResponse);
+}
+
+message AudioRequest {
+  string model_id = 1;
+  oneof audio_source {
+    bytes audio_data = 2;
+    string audio_upload_id = 3;
+  }
+  string request_id = 4;
+}
+
+message AudioResponse {
+  oneof response {
+    string text = 1;
+    ErrorDetail error = 2;
+    float duration_seconds = 3;
+    Usage usage = 4;
+  }
+}
+
+// ==========================================================================
+// Orchestrator Service (Gateway-facing)
+// ==========================================================================
+
+service OrchestratorService {
+  rpc GenerateText (GenerateTextRequest) returns (stream GenerateTextResponse);
+  rpc DescribeImage (VisionRequest) returns (VisionResponse);
+  rpc TranscribeAudio (AudioRequest) returns (AudioResponse);
+  rpc GetCapabilities (CapabilitiesRequest) returns (CapabilitiesResponse);
+}

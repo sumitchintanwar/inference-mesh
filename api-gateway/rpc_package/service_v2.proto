@@ -1,0 +1,568 @@
+syntax = "proto3";
+
+package inference.v2;
+
+// ==========================================================================
+// Version Negotiation
+// ==========================================================================
+
+message VersionInfo {
+  uint32 major = 1;
+  uint32 minor = 2;
+  uint32 patch = 3;
+  string label = 4; // e.g. "alpha", "beta", "rc1", ""
+}
+
+message VersionRange {
+  VersionInfo min_version = 1;
+  VersionInfo max_version = 2;
+}
+
+service DiscoveryV2 {
+  rpc NegotiateVersion (VersionNegotiationRequest) returns (VersionNegotiationResponse);
+  rpc GetCapabilities (CapabilitiesRequestV2) returns (CapabilitiesResponseV2);
+}
+
+message VersionNegotiationRequest {
+  VersionInfo client_version = 1;
+  repeated VersionRange supported_ranges = 2;
+  map<string, string> client_metadata = 3;
+}
+
+message VersionNegotiationResponse {
+  VersionInfo selected_version = 1;
+  VersionInfo server_version = 2;
+  bool compatible = 3;
+  string protocol_format = 4; // "protobuf"
+  map<string, string> server_metadata = 5;
+}
+
+// ==========================================================================
+// Capability Discovery V2
+// ==========================================================================
+
+message CapabilitiesRequestV2 {
+  string client_version = 1;
+  // Client advertises what it supports so server can tailor response
+  repeated string supported_compression = 2;
+  repeated string supported_auth_methods = 3;
+  bool supports_bidirectional = 4;
+  bool supports_streaming_upload = 5;
+  bool supports_compression = 6;
+  // Client's max receive message size in bytes
+  int64 max_receive_message_size = 7;
+}
+
+message CapabilitiesResponseV2 {
+  string service_name = 1;
+  string service_version = 2;
+  VersionInfo version = 3;
+  repeated ModelCapabilityV2 models = 4;
+  map<string, string> metadata = 5;
+
+  // Server capabilities
+  repeated string supported_compression = 6;
+  repeated string supported_auth_methods = 7;
+  bool supports_bidirectional = 8;
+  bool supports_streaming_upload = 9;
+  int64 max_send_message_size = 10;
+  int64 max_receive_message_size = 11;
+
+  // Feature flags for capability toggles
+  map<string, bool> features = 12;
+
+  // Token auth config
+  AuthConfig auth_config = 13;
+}
+
+message ModelCapabilityV2 {
+  string model_id = 1;
+  string model_name = 2;
+  string model_version = 15;
+  repeated string features = 3;
+  bool streaming = 4;
+  int32 max_context_length = 5;
+  bool requires_token = 6;
+  int32 max_batch_size = 7;
+  int32 max_input_images = 8;
+  int32 max_audio_seconds = 9;
+  repeated string supported_params = 10;
+
+  // V2 additions
+  bool supports_bidirectional = 11;
+  repeated string input_modalities = 12;
+  repeated string output_modalities = 13;
+  map<string, string> model_metadata = 14;
+}
+
+// ==========================================================================
+// Authentication V2
+// ==========================================================================
+
+message AuthConfig {
+  string token_type = 1; // "hmac-sha256"
+  bool supports_refresh = 2;
+  int32 default_ttl_seconds = 3;
+  int32 max_ttl_seconds = 4;
+  int32 refresh_grace_period_seconds = 5;
+  repeated string required_scopes = 6;
+}
+
+message AuthTokenV2 {
+  string service = 1;
+  string subject = 2;
+  string issued_for = 3; // specific target service
+  int64 issued_at = 4;
+  int64 expires_at = 5;
+  int64 not_before = 6;
+  repeated string scopes = 7;
+  string token_type = 8; // "bearer", "refresh"
+  string token_id = 9; // unique token identifier for revocation
+}
+
+message TokenRefreshRequest {
+  string current_token = 1;
+  string service = 2;
+  int32 requested_ttl = 3;
+}
+
+message TokenRefreshResponse {
+  string new_token = 1;
+  int64 expires_at = 2;
+  string token_type = 3;
+  // Refresh token for obtaining subsequent tokens
+  string refresh_token = 4;
+}
+
+message TokenIntrospectionRequest {
+  string token = 1;
+}
+
+message TokenIntrospectionResponse {
+  bool active = 1;
+  AuthTokenV2 token_info = 2;
+}
+
+service AuthService {
+  rpc RefreshToken (TokenRefreshRequest) returns (TokenRefreshResponse);
+  rpc IntrospectToken (TokenIntrospectionRequest) returns (TokenIntrospectionResponse);
+}
+
+// ==========================================================================
+// Enhanced Error Model V2
+// ==========================================================================
+
+// Typed error codes for structured error handling
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+
+  // Client errors (4xx equivalent)
+  ERROR_BAD_REQUEST = 100;
+  ERROR_INVALID_ARGUMENT = 101;
+  ERROR_INVALID_MODEL = 102;
+  ERROR_INVALID_PARAMETERS = 103;
+  ERROR_MESSAGE_TOO_LARGE = 104;
+  ERROR_UNAUTHENTICATED = 200;
+  ERROR_TOKEN_EXPIRED = 201;
+  ERROR_TOKEN_INVALID = 202;
+  ERROR_PERMISSION_DENIED = 203;
+  ERROR_INSUFFICIENT_SCOPE = 204;
+  ERROR_NOT_FOUND = 300;
+  ERROR_MODEL_NOT_FOUND = 301;
+  ERROR_SESSION_NOT_FOUND = 302;
+
+  // Server errors (5xx equivalent)
+  ERROR_INTERNAL = 500;
+  ERROR_UNAVAILABLE = 501;
+  ERROR_DEADLINE_EXCEEDED = 502;
+  ERROR_RESOURCE_EXHAUSTED = 503;
+  ERROR_QUEUE_FULL = 504;
+  ERROR_CANCELLED = 505;
+  ERROR_RATE_LIMITED = 506;
+
+  // Model errors
+  ERROR_MODEL_LOADING = 600;
+  ERROR_MODEL_OOM = 601;
+  ERROR_MODEL_TIMEOUT = 602;
+  ERROR_MODEL_OUTPUT_FILTERED = 603;
+  ERROR_CONTEXT_LENGTH_EXCEEDED = 604;
+}
+
+message ErrorInfoV2 {
+  ErrorCode code = 1;
+  string reason = 2;
+  string domain = 3;
+  string message = 4; // Human-readable description
+  map<string, string> metadata = 5;
+}
+
+message RetryInfoV2 {
+  int64 retry_delay_ms = 1;
+  int32 max_retries = 2;
+  // Which backoff strategy to use
+  string backoff_strategy = 3; // "exponential", "linear", "fixed"
+  float backoff_multiplier = 4;
+  int64 max_backoff_ms = 5;
+}
+
+message RequestInfoV2 {
+  string request_id = 1;
+  string serving_data = 2;
+  // Hop path for tracing
+  repeated string proxy_chain = 3;
+  // Original deadline for the request
+  int64 original_deadline_ms = 4;
+}
+
+message DebugInfoV2 {
+  string detail = 1;
+  repeated string stack_entries = 2;
+  // Optional structured debug payload
+  bytes debug_payload = 3;
+}
+
+// For error propagation across hops
+message ErrorCause {
+  string service = 1;
+  ErrorCode code = 2;
+  string message = 3;
+  int64 timestamp_ms = 4;
+}
+
+message ErrorDetailV2 {
+  ErrorInfoV2 info = 1;
+  RetryInfoV2 retry = 2;
+  RequestInfoV2 request = 3;
+  DebugInfoV2 debug = 4;
+  // Error cause chain for multi-hop propagation
+  repeated ErrorCause causes = 5;
+}
+
+// ==========================================================================
+// Streaming Control V2
+// ==========================================================================
+
+message FlowControl {
+  int32 backpressure_hint = 1; // Suggested delay ms before next request
+  bool cancel = 2;
+  string resume_token = 3;
+  // Allow server to request client to slow down
+  int32 requested_batch_size = 4;
+}
+
+message UsageV2 {
+  int32 prompt_tokens = 1;
+  int32 completion_tokens = 2;
+  int32 total_tokens = 3;
+  // Per-hop timing breakdown in ms
+  int64 queue_wait_ms = 4;
+  int64 inference_ms = 5;
+  int64 total_ms = 6;
+}
+
+// ==========================================================================
+// Compression / Large Payload V2
+// ==========================================================================
+
+enum CompressionCodec {
+  COMPRESSION_NONE = 0;
+  COMPRESSION_GZIP = 1;
+  COMPRESSION_ZSTD = 2;
+  COMPRESSION_SNAPPY = 3;
+}
+
+message CompressionInfo {
+  CompressionCodec codec = 1;
+  int64 uncompressed_size = 2;
+  int64 compressed_size = 3;
+}
+
+message ChunkMetadataV2 {
+  string upload_id = 1;
+  int64 total_size = 2;
+  int32 chunk_size = 3;
+  int32 total_chunks = 4;
+  string mime_type = 5;
+  string filename = 6;
+  CompressionInfo compression = 7;
+  bytes checksum = 8; // SHA-256 of full payload
+  string checksum_algorithm = 9;
+  int64 content_offset = 10;
+  int64 content_length = 11;
+}
+
+message ChunkV2 {
+  string upload_id = 1;
+  int32 chunk_index = 2;
+  bytes data = 3;
+  bool is_last = 4;
+  ChunkMetadataV2 metadata = 5;
+  int64 offset = 6; // byte offset in the stream
+  CompressionInfo compression = 7;
+}
+
+message ChunkUploadResponseV2 {
+  string upload_id = 1;
+  int32 chunks_received = 2;
+  bool complete = 3;
+  // Total bytes received across all chunks
+  int64 total_bytes_received = 4;
+  // Server-side checksum verification
+  bool checksum_valid = 5;
+  // Final storage path on server
+  string storage_path = 6;
+}
+
+service ChunkUploadV2 {
+  rpc Upload (stream ChunkV2) returns (ChunkUploadResponseV2);
+  rpc Download (ChunkDownloadRequest) returns (stream ChunkV2);
+}
+
+message ChunkDownloadRequest {
+  string upload_id = 1;
+  string storage_path = 2;
+  // Optional range request
+  int64 offset = 3;
+  int64 length = 4;
+  CompressionCodec preferred_compression = 5;
+}
+
+// ==========================================================================
+// Shared Types V2
+// ==========================================================================
+
+message MessageV2 {
+  string role = 1;
+  string text = 2;
+  repeated AssetV2 assets = 3;
+  // Tool call / function calling support
+  repeated ToolCall tool_calls = 4;
+  string tool_call_id = 5;
+  string name = 6;
+}
+
+message ToolCall {
+  string id = 1;
+  string type = 2; // "function"
+  string function_name = 3;
+  string arguments = 4; // JSON string
+}
+
+message AssetV2 {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    IMAGE = 1;
+    AUDIO = 2;
+    VIDEO = 3;
+    DOCUMENT = 4;
+  }
+  Type type = 1;
+  oneof source {
+    bytes inline_data = 2;
+    string url = 3;
+    string upload_id = 4;
+    // For very large assets, use streaming reference
+    string stream_ref = 5;
+  }
+  string mime_type = 6;
+  string asset_name = 7;
+  CompressionInfo compression = 8;
+  int64 content_size = 9;
+}
+
+message GenerationParamsV2 {
+  float temperature = 1;
+  int32 max_tokens = 2;
+  bool stream = 3;
+  float top_p = 4;
+  float presence_penalty = 5;
+  float frequency_penalty = 6;
+  int32 seed = 7;
+  map<string, string> extra_params = 8;
+
+  // V2 additions
+  float top_k = 9;
+  float repetition_penalty = 10;
+  float min_p = 11;
+  repeated string stop_sequences = 12;
+  bool include_usage = 13;
+  // Response format: "text", "json_object", "json_schema"
+  string response_format = 14;
+  // JSON schema for structured output
+  string response_schema = 15;
+}
+
+// ==========================================================================
+// Text Service V2 - Bidirectional Streaming
+// ==========================================================================
+
+service TextServiceV2 {
+  // Bidirectional streaming for full-duplex communication
+  rpc GenerateBidirectional (stream GenerateTextRequestV2) returns (stream GenerateTextResponseV2);
+  // Traditional server-side streaming (backward compat)
+  rpc Generate (GenerateTextRequestV2) returns (stream GenerateTextResponseV2);
+  rpc GetCapabilities (CapabilitiesRequestV2) returns (CapabilitiesResponseV2);
+}
+
+message GenerateTextRequestV2 {
+  string model_id = 1;
+  repeated MessageV2 messages = 2;
+  GenerationParamsV2 params = 3;
+  string session_id = 4;
+  string request_id = 5;
+  string resume_token = 6;
+
+  // V2 additions
+  bool send_usage = 7;
+  CompressionCodec preferred_compression = 8;
+  // Client-side deadline in ms from now
+  int64 timeout_ms = 9;
+  int32 max_retries = 10;
+}
+
+message GenerateTextResponseV2 {
+  oneof stream_message {
+    string text = 1;
+    FlowControl control = 2;
+    UsageV2 usage = 3;
+    ErrorDetailV2 error = 4;
+    CompressionInfo compression = 5;
+    // Partial usage updates during streaming
+    UsageV2 partial_usage = 6;
+    // Server-side model info
+    ModelInfo model_info = 7;
+  }
+}
+
+message ModelInfo {
+  string model_id = 1;
+  string model_version = 2;
+  string backend = 3; // "transformers", "vllm", etc.
+  int64 queue_position = 4;
+  int32 estimated_wait_ms = 5;
+}
+
+// ==========================================================================
+// Vision Service V2
+// ==========================================================================
+
+service VisionServiceV2 {
+  rpc DescribeImage (VisionRequestV2) returns (VisionResponseV2);
+  rpc DescribeImageStreaming (VisionRequestV2) returns (stream VisionResponseV2);
+  rpc GetCapabilities (CapabilitiesRequestV2) returns (CapabilitiesResponseV2);
+}
+
+message VisionRequestV2 {
+  string model_id = 1;
+  oneof image_source {
+    bytes image_data = 2;
+    string image_url = 3;
+    string image_upload_id = 4;
+    string image_stream_ref = 5;
+  }
+  string prompt = 6;
+  string request_id = 7;
+  GenerationParamsV2 params = 8;
+  CompressionInfo compression = 9;
+}
+
+message VisionResponseV2 {
+  oneof response {
+    string text = 1;
+    ErrorDetailV2 error = 2;
+    UsageV2 usage = 3;
+    CompressionInfo compression = 4;
+  }
+}
+
+// ==========================================================================
+// Audio Service V2
+// ==========================================================================
+
+service AudioServiceV2 {
+  rpc Transcribe (AudioRequestV2) returns (AudioResponseV2);
+  rpc TranscribeStreaming (stream AudioRequestV2) returns (stream AudioResponseV2);
+  rpc GetCapabilities (CapabilitiesRequestV2) returns (CapabilitiesResponseV2);
+}
+
+message AudioRequestV2 {
+  string model_id = 1;
+  oneof audio_source {
+    bytes audio_data = 2;
+    string audio_upload_id = 3;
+    string audio_stream_ref = 4;
+  }
+  string request_id = 5;
+  GenerationParamsV2 params = 6;
+  CompressionInfo compression = 7;
+  // Language hint for transcription
+  string language = 8;
+}
+
+message AudioResponseV2 {
+  oneof response {
+    string text = 1;
+    ErrorDetailV2 error = 2;
+    float duration_seconds = 3;
+    UsageV2 usage = 4;
+    CompressionInfo compression = 6;
+  }
+  // Segmented transcription with timestamps
+  repeated TranscriptionSegment segments = 5;
+}
+
+message TranscriptionSegment {
+  int32 segment_index = 1;
+  float start_seconds = 2;
+  float end_seconds = 3;
+  string text = 4;
+  float confidence = 5;
+}
+
+// ==========================================================================
+// Orchestrator Service V2 - Enhanced Gateway-facing contract
+// ==========================================================================
+
+service OrchestratorServiceV2 {
+  // Core inference
+  rpc GenerateText (GenerateTextRequestV2) returns (stream GenerateTextResponseV2);
+  rpc GenerateTextBidirectional (stream GenerateTextRequestV2) returns (stream GenerateTextResponseV2);
+  rpc DescribeImage (VisionRequestV2) returns (VisionResponseV2);
+  rpc TranscribeAudio (AudioRequestV2) returns (AudioResponseV2);
+
+  // Discovery & Versioning
+  rpc NegotiateVersion (VersionNegotiationRequest) returns (VersionNegotiationResponse);
+  rpc GetCapabilities (CapabilitiesRequestV2) returns (CapabilitiesResponseV2);
+
+  // Auth
+  rpc RefreshToken (TokenRefreshRequest) returns (TokenRefreshResponse);
+
+  // Large payload
+  rpc UploadLargePayload (stream ChunkV2) returns (ChunkUploadResponseV2);
+  rpc DownloadLargePayload (ChunkDownloadRequest) returns (stream ChunkV2);
+
+  // Health (overloaded to include version info)
+  rpc CheckHealth (HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message HealthCheckRequest {
+  string service = 1;
+  bool include_details = 2;
+}
+
+message HealthCheckResponse {
+  string status = 1; // "SERVING", "NOT_SERVING", "DEGRADED"
+  VersionInfo version = 2;
+  int64 uptime_seconds = 3;
+  map<string, string> details = 4;
+  // Per-modality health status
+  map<string, ModalityHealth> modality_health = 5;
+}
+
+message ModalityHealth {
+  string status = 1;
+  int32 healthy_workers = 2;
+  int32 total_workers = 3;
+  int32 queue_depth = 4;
+  int32 queue_capacity = 5;
+}

@@ -1,0 +1,31 @@
+# docker-compose.images.yml
+# Override for image-based deployment.
+#
+# Usage:
+#   export VERSION=v1.2.3
+#   docker compose \
+#     -f docker-compose.prod.yml \
+#     -f docker-compose.images.yml \
+#     up -d --no-build
+#
+# Infrastructure images (jaeger, prometheus, grafana, etc.) use their
+# pinned tags from docker-compose.prod.yml and are unaffected.
+
+services:
+  orchestrator:
+    image: ${ORCHESTRATOR_IMAGE:-ghcr.io/your-username/orchestrator:latest}
+
+  text-worker-1:
+    image: ${TEXT_WORKER_IMAGE:-ghcr.io/your-username/text-worker:latest}
+
+  text-worker-2:
+    image: ${TEXT_WORKER_IMAGE:-ghcr.io/your-username/text-worker:latest}
+
+  vision-worker-1:
+    image: ${VISION_WORKER_IMAGE:-ghcr.io/your-username/vision-worker:latest}
+
+  audio-worker-1:
+    image: ${AUDIO_WORKER_IMAGE:-ghcr.io/your-username/audio-worker:latest}
+
+  gateway:
+    image: ${GATEWAY_IMAGE:-ghcr.io/your-username/gateway:latest}
