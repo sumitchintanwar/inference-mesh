@@ -1,8 +1,8 @@
-# Scalable E2E LLM Inference Platform
+# Inference Mesh
 
 ## Overview
 
-This document provides comprehensive guidance for working with the Scalable E2E LLM Inference Platform, a modern, modular inference infrastructure designed for high-performance, scalable deployment of language models.
+This document provides comprehensive guidance for working with inference mesh, a modern, modular inference infrastructure designed for high-performance, scalable deployment of language models.
 
 ## Architecture Overview
 
