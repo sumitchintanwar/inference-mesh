@@ -39,10 +39,9 @@ Tested on an Intel i5-1135G7 (4 Cores, 32GB RAM) without CUDA acceleration.
 | **Middleware Pipeline Overhead** | 8.18 µs/op |
 
 ## Resume-Ready Metrics
-* **Built a production-ready OpenAI-compatible inference service** enabling real-time multimodal AI interactions through streaming APIs, health-aware routing, autoscaling workers, and production-grade observability.
-* **Engineered a Go API gateway** with authentication, rate limiting, worker discovery, and persistent HTTP/2 gRPC connections, reducing Gateway→Worker connection establishment latency by 88% (11.6 ms → 1.4 ms).
-* **Validated the production deployment using reproducible benchmark suites**, achieving 454 ms P95 end-to-end API latency under 100 concurrent users with 0% request failures during sustained public load testing.
-* **Sustained 1,331 requests/sec** while correctly rejecting 40,444 unauthorized requests (HTTP 401/429) during a 500-concurrent-user production load test, with zero service downtime.
+* **Built a production-ready multi-modal AI inference platform** exposing OpenAI-compatible streaming APIs for open-weight LLMs using a containerized Go gateway and Python inference workers, architected for independent scaling through Kubernetes, HPAs, and Docker.
+* **Engineered a Go API gateway** providing API Key authentication, token-bucket rate limiting, health-aware worker routing, persistent HTTP/2 gRPC communication, and Server-Sent Events (SSE), reducing Gateway→Worker connection establishment latency by 88% (4.43 ms → 0.51 ms) through persistent connection reuse.
+* **Validated production readiness** using reproducible Go benchmarks, k6 load testing, pprof profiling, OpenTelemetry instrumentation, and chaos testing, achieving 454 ms P95 end-to-end production latency, 291 sustained requests/sec under 100 concurrent users, and deterministic recovery from worker failures with 0% request failures during public load testing.
 
 ## Public Cloud Deployment
 This project is fully containerized and deployable to edge/cloud platforms. The current reference deployment uses **Vercel** (Frontend) and **Railway** (Backend Go Gateway).

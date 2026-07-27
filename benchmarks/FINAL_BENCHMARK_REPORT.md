@@ -204,6 +204,6 @@ go tool trace
 ## 12. Resume Metrics
 *(Ranked by Recruiter/Engineering Value)*
 
-* Engineered a distributed AI inference gateway exposing OpenAI-compatible streaming APIs via Server-Sent Events (SSE). Reduced Gateway-to-Worker connection establishment latency by 88% using persistent HTTP/2 gRPC connection reuse.
-* Reduced gateway admission latency to 2.63 ms for authentication, routing, worker selection, and gRPC dispatch under parallel load.
-* Designed and executed a failure injection suite demonstrating 100% gateway recovery and stream termination handling during 25-second catastrophic worker failures.
+* **Built a production-ready multi-modal AI inference platform** exposing OpenAI-compatible streaming APIs for open-weight LLMs using a containerized Go gateway and Python inference workers, architected for independent scaling through Kubernetes, HPAs, and Docker.
+* **Engineered a Go API gateway** providing API Key authentication, token-bucket rate limiting, health-aware worker routing, persistent HTTP/2 gRPC communication, and Server-Sent Events (SSE), reducing Gateway→Worker connection establishment latency by 88% (4.43 ms → 0.51 ms) through persistent connection reuse.
+* **Validated production readiness** using reproducible Go benchmarks, k6 load testing, pprof profiling, OpenTelemetry instrumentation, and chaos testing, achieving 454 ms P95 end-to-end production latency, 291 sustained requests/sec under 100 concurrent users, and deterministic recovery from worker failures with 0% request failures during public load testing.
