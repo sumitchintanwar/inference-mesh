@@ -1,256 +1,178 @@
+"use client";
+
 import Link from "next/link";
-import { 
-  Cpu, 
-  Zap, 
-  Shield, 
-  Layers, 
-  ArrowRight, 
-  Terminal, 
-  Globe, 
-  Server,
-  Database,
-  Code,
-  CheckCircle2,
-  GitBranch,
-  Box
-} from "lucide-react";
+import { ArrowRight, Box, Terminal, Database, Zap, Github, Server, Laptop, Cpu } from "lucide-react";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[#0B0F19] text-white selection:bg-indigo-500/30 overflow-x-hidden font-sans">
+    <div className="min-h-screen bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-gray-100 font-sans transition-colors duration-200 overflow-hidden">
       
-      {/* Background Effects */}
-      <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-violet-600/10 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-indigo-600/10 rounded-full blur-[120px]" />
-        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 brightness-100 contrast-150 mix-blend-overlay"></div>
-      </div>
+      {/* Background Dot Pattern */}
+      <div className="absolute inset-0 z-0 opacity-[0.03] dark:opacity-[0.05] pointer-events-none" 
+           style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, currentcolor 1px, transparent 0)', backgroundSize: '24px 24px' }} 
+      />
+      <div className="absolute inset-0 z-0 bg-gradient-to-b from-transparent via-white/50 to-white dark:via-[#0a0a0a]/80 dark:to-[#0a0a0a] pointer-events-none" />
 
       {/* Navigation */}
-      <nav className="fixed top-0 w-full z-50 border-b border-white/5 bg-[#0B0F19]/80 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 md:px-6 h-16 md:h-20 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 ring-1 ring-white/10">
-              <Cpu className="w-5 h-5 md:w-6 md:h-6 text-white" />
+      <nav className="fixed top-0 w-full z-50 border-b border-gray-200 dark:border-white/5 bg-white/80 dark:bg-[#0a0a0a]/80 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+          <motion.div 
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5 }}
+            className="flex items-center gap-2"
+          >
+            <div className="w-8 h-8 rounded bg-gray-900 dark:bg-white flex items-center justify-center shadow-[0_0_15px_rgba(0,0,0,0.1)] dark:shadow-[0_0_15px_rgba(255,255,255,0.2)]">
+              <Box className="w-5 h-5 text-white dark:text-black" />
             </div>
-            <span className="font-bold text-lg md:text-xl tracking-tight text-white">
-              LLM Chat
+            <span className="font-bold text-lg tracking-tight">
+              Inference Mesh
             </span>
-          </div>
-          <div className="flex items-center gap-4 md:gap-6">
-            <a href="#architecture" className="hidden sm:block text-sm font-medium text-gray-400 hover:text-white transition-colors">Architecture</a>
-            <a href="#stack" className="hidden sm:block text-sm font-medium text-gray-400 hover:text-white transition-colors">Stack</a>
-            <Link 
-href="#"
-              className="hidden md:flex items-center gap-2 text-sm font-medium text-gray-400 hover:text-white transition-colors"
+          </motion.div>
+          <motion.div 
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5 }}
+            className="flex items-center gap-2 md:gap-4"
+          >
+            <a 
+              href="https://github.com/sumitchintanwar/inference-mesh" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-[#2f2f2f] transition-colors text-gray-500 dark:text-gray-400"
+              aria-label="GitHub Repository"
             >
-              <GitBranch className="w-4 h-4" />
-              Source
-            </Link>
+              <Github className="w-5 h-5" />
+            </a>
+            <ThemeToggle />
             <Link 
               href="/chat" 
-              className="flex items-center gap-2 text-xs md:text-sm font-bold px-4 md:px-5 py-2 rounded-lg bg-white/10 border border-white/10 hover:bg-white/20 transition-all"
+              className="ml-2 flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-gray-900 text-white dark:bg-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-200 transition-colors shadow-lg"
             >
-              Live Demo
-              <ArrowRight className="w-3 h-3 md:w-4 md:h-4" />
+              Launch
+              <ArrowRight className="w-4 h-4" />
             </Link>
-          </div>
+          </motion.div>
         </div>
       </nav>
 
       {/* Hero Section */}
-      <main className="relative z-10 pt-28 pb-16 md:pt-48 md:pb-32">
-        <div className="max-w-7xl mx-auto px-4 md:px-6">
-          <div className="flex flex-col items-start text-left max-w-4xl">
-            
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-[10px] md:text-xs font-mono text-indigo-400 mb-6">
-              <Terminal className="w-3 h-3" />
-              <span>DISTRIBUTED SYSTEM PROTOTYPE</span>
-            </div>
+      <main className="relative z-10 pt-32 pb-16 md:pt-48 md:pb-24 px-6 flex flex-col items-center">
+        <div className="max-w-4xl mx-auto flex flex-col items-center text-center">
+          
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.1 }}
+            className="flex items-center gap-2 px-3 py-1.5 mb-8 rounded-full border border-gray-200 dark:border-gray-800 bg-white/50 dark:bg-[#111]/50 backdrop-blur-sm text-xs font-semibold uppercase tracking-widest text-gray-500 dark:text-gray-400 shadow-sm"
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500 dark:bg-green-400"></span>
+            </span>
+            System v1.0 Online
+          </motion.div>
 
-            <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tighter mb-6 leading-[1.1]">
-              Scalable E2E <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-indigo-400">Inference Platform</span>
-            </h1>
+          <motion.h1 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.2 }}
+            className="text-5xl md:text-7xl font-bold tracking-tighter mb-6 leading-tight text-gray-900 dark:text-white"
+          >
+            Local AI. <br className="hidden md:block" />
+            Infinite Scale.
+          </motion.h1>
 
-            <p className="text-base sm:text-lg md:text-xl text-gray-400 mb-8 md:mb-10 max-w-2xl leading-relaxed font-light">
-              A personal engineering project demonstrating the implementation of a distributed, multimodal AI inference system. 
-              Built to showcase proficiency in microservices, low-latency streaming, and system architecture.
-            </p>
+          <motion.p 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.3 }}
+            className="text-lg md:text-xl text-gray-500 dark:text-gray-400 mb-10 max-w-2xl font-light"
+          >
+            A highly-scalable distributed inference architecture. It features a high-throughput Go gateway orchestrating real-time SSE streams from decoupled PyTorch gRPC workers, paired with Supabase for seamless edge-to-cloud state synchronization.
+          </motion.p>
 
-            <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto">
-              <Link 
-                href="/chat"
-                className="w-full sm:w-auto h-12 px-8 rounded-lg bg-white text-black font-bold flex items-center justify-center gap-2 hover:bg-gray-100 transition-colors"
-              >
-                Enter System
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              
-              <Link 
-                href="#"
-                target="_blank"
-                className="w-full sm:w-auto h-12 px-8 rounded-lg border border-white/20 bg-white/5 text-white font-medium flex items-center justify-center gap-2 hover:bg-white/10 transition-colors"
-              >
-                <GitBranch className="w-4 h-4" />
-                View Source
-              </Link>
-            </div>
-
-            {/* Tech Badge Grid */}
-            <div className="mt-12 md:mt-16 pt-8 border-t border-white/5 w-full">
-              <p className="text-xs font-mono text-gray-500 uppercase tracking-widest mb-4 md:mb-6">Core Technologies</p>
-              <div className="flex flex-wrap gap-x-6 md:gap-x-8 gap-y-3 md:gap-y-4 text-gray-400 font-mono text-xs md:text-sm">
-                <span className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-white/20"></div>Next.js 16</span>
-                <span className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-teal-500/50"></div>FastAPI</span>
-                <span className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-blue-500/50"></div>gRPC / Protobuf</span>
-                <span className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-green-500/50"></div>Supabase</span>
-                <span className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-orange-500/50"></div>Docker</span>
-              </div>
-            </div>
-          </div>
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.4 }}
+            className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto"
+          >
+            <Link 
+              href="/chat"
+              className="w-full sm:w-auto h-12 px-8 rounded bg-gray-900 dark:bg-white text-white dark:text-black font-semibold flex items-center justify-center gap-2 hover:bg-gray-800 dark:hover:bg-gray-200 transition-colors shadow-xl"
+            >
+              Enter Workspace
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </motion.div>
         </div>
+
+        {/* Streaming Code Animation */}
+        <motion.div
+          initial={{ opacity: 0, y: 40 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.6 }}
+          className="mt-20 w-full max-w-3xl mx-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111] overflow-hidden shadow-2xl relative"
+        >
+          <div className="absolute top-0 w-full h-[1px] bg-gradient-to-r from-transparent via-gray-400 dark:via-gray-500 to-transparent opacity-50"></div>
+          <div className="flex items-center px-4 py-3 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-[#151515]">
+            <div className="flex gap-2">
+              <div className="w-3 h-3 rounded-full bg-gray-300 dark:bg-gray-700"></div>
+              <div className="w-3 h-3 rounded-full bg-gray-300 dark:bg-gray-700"></div>
+              <div className="w-3 h-3 rounded-full bg-gray-300 dark:bg-gray-700"></div>
+            </div>
+            <div className="mx-auto text-xs font-mono font-medium text-gray-500">grpc_stream.log</div>
+          </div>
+          <div className="p-4 md:p-6 font-mono text-xs md:text-sm text-gray-600 dark:text-gray-400 overflow-hidden h-[180px] relative">
+            <StreamingCode />
+            <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-white dark:from-[#111] to-transparent pointer-events-none"></div>
+          </div>
+        </motion.div>
       </main>
 
-      {/* Architecture Section */}
-      <section id="architecture" className="py-16 md:py-24 border-t border-white/5 bg-black/20">
-        <div className="max-w-7xl mx-auto px-4 md:px-6">
-          <div className="mb-12 md:mb-16">
-            <h2 className="text-2xl md:text-3xl font-bold mb-4">System Architecture</h2>
-            <p className="text-base md:text-lg text-gray-400 max-w-2xl">
-              Designed to solve the challenge of high-latency HTTP requests in AI applications by utilizing streaming gRPC for internal communication.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 md:gap-12 lg:gap-24">
-            
-            {/* Diagram Representation */}
-            <div className="space-y-6">
-               <div className="relative bg-[#0F1420] border border-white/10 rounded-xl p-6 md:p-8">
-                  <div className="absolute top-0 right-0 p-4 opacity-20">
-                    <Layers className="w-16 h-16 md:w-24 md:h-24" />
-                  </div>
-                  
-                  {/* Flow */}
-                  <div className="space-y-6 md:space-y-8 relative z-10">
-                    <div className="flex items-start gap-4">
-                      <div className="mt-1 p-2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-mono text-[10px] md:text-xs">01</div>
-                      <div>
-                        <h4 className="font-bold text-white mb-1">Frontend Layer</h4>
-                        <p className="text-xs md:text-sm text-gray-400">Next.js 16 App Router handles the UI. Establishes a streaming connection to the API Gateway.</p>
-                      </div>
-                    </div>
-
-                    <div className="w-0.5 h-6 md:h-8 bg-white/10 ml-5"></div>
-
-                    <div className="flex items-start gap-4">
-                      <div className="mt-1 p-2 rounded bg-violet-500/10 text-violet-400 border border-violet-500/20 font-mono text-[10px] md:text-xs">02</div>
-                      <div>
-                        <h4 className="font-bold text-white mb-1">API Gateway (Orchestrator)</h4>
-                        <p className="text-xs md:text-sm text-gray-400">FastAPI service that authenticates via Supabase, validates schemas, and routes requests to inference nodes via gRPC.</p>
-                      </div>
-                    </div>
-
-                    <div className="w-0.5 h-6 md:h-8 bg-white/10 ml-5"></div>
-
-                    <div className="flex items-start gap-4">
-                      <div className="mt-1 p-2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono text-[10px] md:text-xs">03</div>
-                      <div>
-                        <h4 className="font-bold text-white mb-1">Inference Engine</h4>
-                        <p className="text-xs md:text-sm text-gray-400">Isolated Python service running PyTorch. Models are kept in memory for hot-path execution. Returns a stream of tokens.</p>
-                      </div>
-                    </div>
-                  </div>
-               </div>
-            </div>
-
-            {/* Technical Details */}
-            <div className="space-y-8">
-               <div>
-                 <h3 className="text-lg md:text-xl font-bold mb-4 flex items-center gap-2">
-                   <Code className="w-5 h-5 text-gray-400" />
-                   Interface Definition (IDL)
-                 </h3>
-                 <div className="bg-[#0B0F19] rounded-lg border border-white/10 p-4 md:p-5 font-mono text-[10px] md:text-xs text-gray-400 overflow-x-auto">
-<pre><code className="language-protobuf">
-<span className="text-purple-400">service</span> InferenceService &#123;
-  <span className="text-gray-500">{"//"} Bidirectional streaming for real-time interaction</span>
-  <span className="text-purple-400">rpc</span> ChatStream (stream ChatRequest) 
-      <span className="text-purple-400">returns</span> (<span className="text-purple-400">stream</span> ChatResponse);
-&#125;
-</code></pre>
-                 </div>
-               </div>
-
-               <div>
-                 <h3 className="text-lg md:text-xl font-bold mb-4">Why this stack?</h3>
-                 <ul className="space-y-4 text-gray-400 text-sm">
-                   <li className="flex items-start gap-3">
-                     <CheckCircle2 className="w-5 h-5 text-indigo-400 shrink-0" />
-                     <span><strong>gRPC vs REST:</strong> Chosen for smaller payload size and strongly typed contracts between microservices, critical for high-throughput AI streams.</span>
-                   </li>
-                   <li className="flex items-start gap-3">
-                     <CheckCircle2 className="w-5 h-5 text-indigo-400 shrink-0" />
-                     <span><strong>FastAPI:</strong> Native async support allows handling thousands of concurrent connections (websockets/streams) efficiently compared to synchronous frameworks.</span>
-                   </li>
-                 </ul>
-               </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* Stack Grid */}
-      <section id="stack" className="py-16 md:py-24">
-        <div className="max-w-7xl mx-auto px-4 md:px-6">
-           <h2 className="text-2xl md:text-3xl font-bold mb-8 md:mb-12">Technical Specifications</h2>
-           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-              <SpecCard 
-                icon={<Box className="w-5 h-5 text-yellow-400" />}
-                title="Containerization"
-                specs={["Docker Compose", "Multi-stage Builds", "Isolated Networks"]}
+      {/* Features Section */}
+      <section className="relative z-10 py-24 border-t border-gray-200 dark:border-white/5 bg-gray-50 dark:bg-[#111]">
+        <div className="max-w-6xl mx-auto px-6">
+           <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
+              <Feature 
+                icon={<Terminal className="w-5 h-5 text-gray-900 dark:text-white" />}
+                title="gRPC Microservices"
+                desc="High-performance backend. Real-time Server-Sent Events (SSE) stream tokens from a Go Gateway, backed by raw gRPC PyTorch workers."
+                delay={0.1}
               />
-              <SpecCard 
-                icon={<Globe className="w-5 h-5 text-blue-400" />}
-                title="Frontend"
-                specs={["Next.js 16 (App Router)", "Tailwind CSS v4", "Lucide React"]}
+              <Feature 
+                icon={<Database className="w-5 h-5 text-gray-900 dark:text-white" />}
+                title="Hybrid Architecture"
+                desc="Heavy inference runs locally on isolated Docker nodes, while your chat sessions securely sync across devices via Supabase."
+                delay={0.2}
               />
-              <SpecCard 
-                icon={<Server className="w-5 h-5 text-violet-400" />}
-                title="Backend Services"
-                specs={["Python 3.11", "FastAPI", "gRPC / Protobuf"]}
-              />
-              <SpecCard 
-                icon={<Database className="w-5 h-5 text-emerald-400" />}
-                title="Data & Auth"
-                specs={["Supabase (PostgreSQL)", "Row Level Security (RLS)", "SSR Auth"]}
-              />
-              <SpecCard 
-                icon={<Zap className="w-5 h-5 text-orange-400" />}
-                title="Performance"
-                specs={["Streaming Responses", "Async I/O", "< 50ms TTFB"]}
-              />
-              <SpecCard 
-                icon={<Shield className="w-5 h-5 text-red-400" />}
-                title="Security"
-                specs={["Service-to-Service Token", "Environment Isolation", "Type Safety"]}
+              <Feature 
+                icon={<Zap className="w-5 h-5 text-gray-900 dark:text-white" />}
+                title="Open Weights"
+                desc="Swap between models like Gemma 3, SmolLM2, and TinyLlama seamlessly. The routing mesh handles the inference pipeline automatically."
+                delay={0.3}
               />
            </div>
         </div>
       </section>
 
+      <ArchitectureSection />
+      
+      <ModelsSection />
+
       {/* Footer */}
-      <footer className="border-t border-white/5 bg-[#05080F] py-8 md:py-12">
-        <div className="max-w-7xl mx-auto px-4 md:px-6 flex flex-col md:flex-row justify-between items-center gap-4 md:gap-0">
+      <footer className="relative z-10 border-t border-gray-200 dark:border-white/5 py-12 bg-white dark:bg-[#0a0a0a]">
+        <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-4">
              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center">
-                  <Cpu className="w-3 h-3 text-white" />
-                </div>
-                <span className="font-bold text-md text-white">LLM Chat</span>
+                <Box className="w-4 h-4 text-gray-500" />
+                <span className="font-semibold text-sm text-gray-500">Inference Mesh</span>
              </div>
-             <p className="text-xs text-gray-600">
-               Built by Sumit Chintanwar • {new Date().getFullYear()}
+             <p className="text-sm text-gray-400 dark:text-gray-500">
+               Developed by Sumit Chintanwar
              </p>
         </div>
       </footer>
@@ -258,21 +180,269 @@ href="#"
   );
 }
 
-function SpecCard({ icon, title, specs }: { icon: React.ReactNode, title: string, specs: string[] }) {
+function Feature({ icon, title, desc, delay }: { icon: React.ReactNode, title: string, desc: string, delay: number }) {
   return (
-    <div className="p-6 rounded-xl bg-white/[0.03] border border-white/5 hover:bg-white/[0.05] transition-colors">
-      <div className="flex items-center gap-3 mb-4">
+    <motion.div 
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.5, delay }}
+      className="flex flex-col items-start text-left group"
+    >
+      <div className="w-10 h-10 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1a1a1a] flex items-center justify-center mb-4 transition-transform group-hover:scale-110 shadow-sm">
         {icon}
-        <h3 className="font-bold text-white">{title}</h3>
       </div>
-      <ul className="space-y-2">
-        {specs.map((spec, i) => (
-          <li key={i} className="text-sm text-gray-400 flex items-center gap-2">
-            <div className="w-1 h-1 rounded-full bg-white/20" />
-            {spec}
-          </li>
-        ))}
-      </ul>
+      <h3 className="font-bold mb-2 text-gray-900 dark:text-white">{title}</h3>
+      <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+        {desc}
+      </p>
+    </motion.div>
+  );
+}
+
+const STREAM_LINES = [
+  "> Connecting to gateway (172.20.0.1:8080)...",
+  "> [SUCCESS] Connection established.",
+  "> Initializing model-worker-1 [unsloth/gemma-3-270m-it]...",
+  "> Model loaded into memory. (13.19s)",
+  "> Received inference request: ID e6b8d9f7-af92...",
+  "> Tokenizing input...",
+  "> [STREAM START]",
+  "  data: {\"text\":\"Hello! \"}",
+  "  data: {\"text\":\"How \"}",
+  "  data: {\"text\":\"can \"}",
+  "  data: {\"text\":\"I \"}",
+  "  data: {\"text\":\"assist \"}",
+  "  data: {\"text\":\"you?\"}",
+  "> [STREAM END] TTFT: 142ms | Tokens/sec: 42.1",
+  "> Connection closed."
+];
+
+function StreamingCode() {
+  const [lines, setLines] = useState<string[]>([]);
+
+  useEffect(() => {
+    let currentLine = 0;
+    const interval = setInterval(() => {
+      if (currentLine < STREAM_LINES.length) {
+        setLines(prev => [...prev, STREAM_LINES[currentLine]]);
+        currentLine++;
+      } else {
+        clearInterval(interval);
+      }
+    }, 400);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {lines.map((line, i) => (
+        <motion.div 
+          key={i} 
+          initial={{ opacity: 0, x: -5 }} 
+          animate={{ opacity: 1, x: 0 }}
+          className={line?.includes('ERROR') ? 'text-gray-900 dark:text-white font-semibold' : line?.includes('SUCCESS') ? 'text-gray-900 dark:text-white font-semibold' : ''}
+        >
+          {line}
+        </motion.div>
+      ))}
+      <motion.div
+        animate={{ opacity: [1, 0, 1] }}
+        transition={{ repeat: Infinity, duration: 0.8 }}
+        className="w-2 h-4 bg-gray-500 dark:bg-gray-400 mt-1"
+      />
     </div>
+  );
+}
+
+function ArchitectureSection() {
+  return (
+    <section className="relative z-10 py-24 border-t border-gray-200 dark:border-white/5 bg-white dark:bg-[#0a0a0a] overflow-hidden">
+      <div className="max-w-6xl mx-auto px-6">
+        <div className="text-center mb-16">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4 text-gray-900 dark:text-white">Built for Scale</h2>
+          <p className="text-gray-500 dark:text-gray-400 max-w-2xl mx-auto">
+            The Inference Mesh architecture routes your requests instantly from browser to GPU.
+          </p>
+        </div>
+
+        <div className="relative max-w-4xl mx-auto flex flex-col md:flex-row items-center justify-between gap-12 md:gap-0">
+           {/* Animated connection lines */}
+           <div className="absolute top-1/2 left-[10%] w-[80%] h-[2px] hidden md:block bg-gradient-to-r from-transparent via-gray-200 dark:via-gray-800 to-transparent -translate-y-1/2 z-0 overflow-hidden">
+             <motion.div 
+               animate={{ x: ["-10%", "110%"] }}
+               transition={{ repeat: Infinity, duration: 1.5, ease: "linear" }}
+               className="h-full w-32 bg-gradient-to-r from-transparent via-gray-500 dark:via-gray-400 to-transparent"
+             />
+           </div>
+           
+           {/* Client */}
+           <motion.div 
+             initial={{ opacity: 0, x: -20 }}
+             whileInView={{ opacity: 1, x: 0 }}
+             viewport={{ once: true }}
+             className="relative z-10 flex flex-col items-center gap-3 bg-white dark:bg-[#111] p-6 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xl"
+           >
+             <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-[#1a1a1a] flex items-center justify-center">
+               <Laptop className="w-8 h-8 text-gray-700 dark:text-gray-300" />
+             </div>
+             <span className="font-semibold text-sm">Client</span>
+           </motion.div>
+
+           {/* Go Gateway */}
+           <motion.div 
+             initial={{ opacity: 0, y: 20 }}
+             whileInView={{ opacity: 1, y: 0 }}
+             viewport={{ once: true }}
+             transition={{ delay: 0.2 }}
+             className="relative z-10 flex flex-col items-center gap-3 bg-white dark:bg-[#111] p-6 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xl"
+           >
+             <div className="w-16 h-16 rounded-full bg-gray-900 dark:bg-white flex items-center justify-center relative">
+               <div className="absolute inset-0 rounded-full border border-gray-400 dark:border-gray-500 animate-ping opacity-20"></div>
+               <Server className="w-8 h-8 text-white dark:text-black" />
+             </div>
+             <span className="font-semibold text-sm">Go Gateway</span>
+             <span className="text-[10px] uppercase tracking-widest text-gray-400">SSE / gRPC Bridge</span>
+           </motion.div>
+
+           {/* Python Workers */}
+           <motion.div 
+             initial={{ opacity: 0, x: 20 }}
+             whileInView={{ opacity: 1, x: 0 }}
+             viewport={{ once: true }}
+             transition={{ delay: 0.4 }}
+             className="relative z-10 flex flex-col items-center gap-3 bg-white dark:bg-[#111] p-6 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xl"
+           >
+             <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-[#1a1a1a] flex items-center justify-center">
+               <Cpu className="w-8 h-8 text-gray-700 dark:text-gray-300" />
+             </div>
+             <span className="font-semibold text-sm">Python Workers</span>
+             <span className="text-[10px] uppercase tracking-widest text-gray-400">PyTorch / HuggingFace</span>
+           </motion.div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ModelsSection() {
+  return (
+    <section className="relative z-10 py-24 border-t border-gray-200 dark:border-white/5 bg-gray-50 dark:bg-[#111]">
+      <div className="max-w-6xl mx-auto px-6">
+        <div className="text-center mb-16">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4 text-gray-900 dark:text-white">Supported Models</h2>
+          <p className="text-gray-500 dark:text-gray-400 max-w-2xl mx-auto">
+            Hot-swap between cutting-edge open-weight models instantly.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+           {/* Gemma */}
+           <motion.div 
+             initial={{ opacity: 0, y: 20 }}
+             whileInView={{ opacity: 1, y: 0 }}
+             viewport={{ once: true }}
+             className="p-8 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#151515] flex flex-col items-start hover:border-gray-400 dark:hover:border-gray-600 transition-colors"
+           >
+             <div className="flex items-center gap-3 mb-6">
+               <div className="w-10 h-10 rounded-lg bg-gray-900 dark:bg-white flex items-center justify-center">
+                 <Box className="w-5 h-5 text-white dark:text-black" />
+               </div>
+               <div>
+                 <h3 className="font-bold text-xl text-gray-900 dark:text-white">Gemma 3</h3>
+                 <p className="text-sm text-gray-500">Google DeepMind</p>
+               </div>
+             </div>
+             
+             <div className="w-full space-y-3 mb-6">
+               <div className="flex justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                 <span className="text-sm text-gray-500">Parameters</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">270M</span>
+               </div>
+               <div className="flex justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                 <span className="text-sm text-gray-500">Context Window</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">8k Tokens</span>
+               </div>
+               <div className="flex justify-between pb-2">
+                 <span className="text-sm text-gray-500">Avg. Throughput</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">Up to 80 tk/s</span>
+               </div>
+             </div>
+           </motion.div>
+
+           {/* SmolLM2 */}
+           <motion.div 
+             initial={{ opacity: 0, y: 20 }}
+             whileInView={{ opacity: 1, y: 0 }}
+             viewport={{ once: true }}
+             transition={{ delay: 0.1 }}
+             className="p-8 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#151515] flex flex-col items-start hover:border-gray-400 dark:hover:border-gray-600 transition-colors"
+           >
+             <div className="flex items-center gap-3 mb-6">
+               <div className="w-10 h-10 rounded-lg bg-gray-200 dark:bg-[#2f2f2f] flex items-center justify-center">
+                 <Box className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+               </div>
+               <div>
+                 <h3 className="font-bold text-xl text-gray-900 dark:text-white">SmolLM2</h3>
+                 <p className="text-sm text-gray-500">HuggingFace</p>
+               </div>
+             </div>
+             
+             <div className="w-full space-y-3 mb-6">
+               <div className="flex justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                 <span className="text-sm text-gray-500">Parameters</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">1.7B</span>
+               </div>
+               <div className="flex justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                 <span className="text-sm text-gray-500">Context Window</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">8k Tokens</span>
+               </div>
+               <div className="flex justify-between pb-2">
+                 <span className="text-sm text-gray-500">Avg. Throughput</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">Up to 60 tk/s</span>
+               </div>
+             </div>
+           </motion.div>
+
+           {/* TinyLlama */}
+           <motion.div 
+             initial={{ opacity: 0, y: 20 }}
+             whileInView={{ opacity: 1, y: 0 }}
+             viewport={{ once: true }}
+             transition={{ delay: 0.2 }}
+             className="p-8 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#151515] flex flex-col items-start hover:border-gray-400 dark:hover:border-gray-600 transition-colors"
+           >
+             <div className="flex items-center gap-3 mb-6">
+               <div className="w-10 h-10 rounded-lg bg-gray-200 dark:bg-[#2f2f2f] flex items-center justify-center">
+                 <Box className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+               </div>
+               <div>
+                 <h3 className="font-bold text-xl text-gray-900 dark:text-white">TinyLlama</h3>
+                 <p className="text-sm text-gray-500">TinyLlama Project</p>
+               </div>
+             </div>
+             
+             <div className="w-full space-y-3 mb-6">
+               <div className="flex justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                 <span className="text-sm text-gray-500">Parameters</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">1.1B</span>
+               </div>
+               <div className="flex justify-between border-b border-gray-100 dark:border-gray-800 pb-2">
+                 <span className="text-sm text-gray-500">Context Window</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">2k Tokens</span>
+               </div>
+               <div className="flex justify-between pb-2">
+                 <span className="text-sm text-gray-500">Avg. Throughput</span>
+                 <span className="text-sm font-mono text-gray-900 dark:text-gray-200">Up to 60 tk/s</span>
+               </div>
+             </div>
+           </motion.div>
+        </div>
+        <div className="text-center mt-12">
+          <p className="text-xs text-gray-400 dark:text-gray-500">* Maximum throughput requires dedicated GPU hardware (CUDA/MPS). CPU fallback will be significantly slower.</p>
+        </div>
+      </div>
+    </section>
   );
 }

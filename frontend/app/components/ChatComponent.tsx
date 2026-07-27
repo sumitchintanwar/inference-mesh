@@ -18,7 +18,6 @@ import {
   ThumbsUp,
   ThumbsDown,
   Trash2,
-  Sparkles,
   MessageCircle,
   Zap,
   Globe,
@@ -26,15 +25,19 @@ import {
   Command,
   Loader2,
   LogOut,
-  MessageSquare
+  MessageSquare,
+  Box,
+  Moon,
+  Sun,
+  Home
 } from "lucide-react";
 import { fetchSessions, fetchSessionMessages, deleteSession, sendChatRequest, transcribeAudio, createSession, DBMessage, DBSession } from "@/lib/api";
-import { MarkdownRenderer } from "./MarkdownRenderer"; // Import the renderer
+import { MarkdownRenderer } from "./MarkdownRenderer"; 
 
 const AudioRecorder = dynamic(() => import('./AudioRecorder'), {
   ssr: false,
   loading: () => (
-    <button className="p-3 rounded-full text-slate-300 cursor-not-allowed">
+    <button className="p-2 rounded-full text-gray-300 cursor-not-allowed">
       <Mic className="w-5 h-5" />
     </button>
   )
@@ -50,7 +53,7 @@ const parseMessageContent = (content: string) => {
   const imageUrl = imageMatch ? imageMatch[2] : undefined;
   const audioUrl = audioMatch ? audioMatch[2] : undefined;
 
-  let text = content
+  const text = content
     .replace(imageRegex, '')
     .replace(audioRegex, '')
     .trim();
@@ -95,32 +98,28 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
     return headers;
   };
 
-  const [selectedModel, setSelectedModel] = useState<string>("smollm");
+  const [selectedModel, setSelectedModel] = useState<string>("model-3");
   const [messages, setMessages] = useState<Message[]>([]);
   const [sessions, setSessions] = useState<DBSession[]>([]);
 
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  // We use this ref to know what the user is currently LOOKING at.
   const currentSessionIdRef = useRef<string | null>(null);
 
   const [input, setInput] = useState("");
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
 
-  // generatingSessionId tracks which session is currently "busy" with a backend request.
-  // This powers the sidebar spinner.
   const [generatingSessionId, setGeneratingSessionId] = useState<string | null>(null);
 
   const [streaming, setStreaming] = useState(false);
-  const [showLoadingAnimation] = useState(true);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [connectionStatus, setConnectionStatus] = useState<"online" | "offline" | "checking">("checking");
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [guestWarning, setGuestWarning] = useState(false);
   const [recorderStatus, setRecorderStatus] = useState("idle");
 
   const [isFetchingHistory, setIsFetchingHistory] = useState(!!searchParams.get('id'));
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -128,7 +127,12 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
   const abortControllerRef = useRef<AbortController | null>(null);
   const selectedModelRef = useRef(selectedModel);
 
-  // Is the CURRENTLY VIEWED chat generating?
+  const [metrics, setMetrics] = useState<{ ttft: number | null, tokensPerSec: number | null }>({ ttft: null, tokensPerSec: null });
+  const tokensCountRef = useRef(0);
+  const startTimeRef = useRef<number | null>(null);
+  const firstTokenTimeRef = useRef<number | null>(null);
+  const metricsIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
   const isGenerating = !!generatingSessionId && generatingSessionId === currentSessionId;
 
   useEffect(() => {
@@ -138,6 +142,31 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
   useEffect(() => {
     currentSessionIdRef.current = currentSessionId;
   }, [currentSessionId]);
+
+  useEffect(() => {
+    const isDark = document.documentElement.classList.contains('dark');
+    setTheme(isDark ? 'dark' : 'light');
+  }, []);
+
+  const guestMessagesCacheRef = useRef<Record<string, Message[]>>({});
+
+  useEffect(() => {
+    if (currentSessionId && (currentSessionId.startsWith('guest-') || isGuest)) {
+      guestMessagesCacheRef.current[currentSessionId] = messages;
+    }
+  }, [messages, currentSessionId, isGuest]);
+
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light';
+    setTheme(newTheme);
+    if (newTheme === 'dark') {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('theme', 'light');
+    }
+  };
 
   useEffect(() => {
     const init = async () => {
@@ -160,15 +189,14 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
       }
     };
     init();
-  }, [isGuest]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isGuest]); 
 
-  const loadSessionMessages = async (sessionId: string) => {
+  async function loadSessionMessages(sessionId: string) {
     setMessages([]);
     setIsFetchingHistory(true);
     setStreaming(false);
 
     setCurrentSessionId(sessionId);
-    // Ref updated via useEffect dependency, but we set it manually here for safety in same tick
     currentSessionIdRef.current = sessionId;
 
     if (!isGuest) {
@@ -176,22 +204,28 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
     }
 
     try {
-      const data = await fetchSessionMessages(sessionId, getAuthHeaders());
+      if (sessionId.startsWith('guest-') || isGuest) {
+        if (currentSessionIdRef.current === sessionId) {
+          const cachedMessages = guestMessagesCacheRef.current[sessionId] || [];
+          setMessages(cachedMessages);
+        }
+      } else {
+        const data = await fetchSessionMessages(sessionId, getAuthHeaders());
 
-      // Guard: Only update if user hasn't switched again
-      if (currentSessionIdRef.current === sessionId) {
-        const formattedMessages: Message[] = data.map((msg: DBMessage) => {
-          const { text, imageUrl, audioUrl } = parseMessageContent(msg.content);
-          return {
-            id: msg.id.toString(),
-            role: msg.role === "assistant" ? "ai" : "user",
-            text: text,
-            image: imageUrl,
-            audioUrl: audioUrl,
-            timestamp: new Date(msg.created_at),
-          };
-        });
-        setMessages(formattedMessages);
+        if (currentSessionIdRef.current === sessionId) {
+          const formattedMessages: Message[] = data.map((msg: DBMessage) => {
+            const { text, imageUrl, audioUrl } = parseMessageContent(msg.content);
+            return {
+              id: msg.id.toString(),
+              role: msg.role === "assistant" ? "ai" : "user",
+              text: text,
+              image: imageUrl,
+              audioUrl: audioUrl,
+              timestamp: new Date(msg.created_at),
+            };
+          });
+          setMessages(formattedMessages);
+        }
       }
       if (window.innerWidth < 768) setSidebarOpen(false);
     } catch (err) {
@@ -206,9 +240,7 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
     window.location.href = '/';
   };
 
-  // The critical generation logic
   const performGeneration = async (promptText: string, imageFile: File | null, audioUrl: string | null, sessionId: string) => {
-    // 1. Set global "busy" state for this specific session ID
     setGeneratingSessionId(sessionId);
 
     const controller = new AbortController();
@@ -216,7 +248,6 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
 
     const aiMessageId = (Date.now() + 1).toString();
 
-    // 2. Add placeholder ONLY if we are looking at this chat
     if (currentSessionIdRef.current === sessionId) {
       const aiPlaceholder: Message = {
         id: aiMessageId,
@@ -228,6 +259,14 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
     }
 
     try {
+      if (!isGuest) {
+        await supabase.from("chat_messages").insert({
+          session_id: sessionId,
+          role: "user",
+          content: promptText
+        });
+      }
+
       const formData = new FormData();
       formData.append("prompt", promptText);
       formData.append("model", selectedModelRef.current);
@@ -236,8 +275,23 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
       if (imageFile) formData.append("image", imageFile);
       if (audioUrl) formData.append("audio_url", audioUrl);
 
+      setMetrics({ ttft: null, tokensPerSec: null });
+      tokensCountRef.current = 0;
+      startTimeRef.current = Date.now();
+      firstTokenTimeRef.current = null;
+
       const response = await sendChatRequest(formData, getAuthHeaders(), controller.signal);
       if (!response.body) throw new Error("No response body");
+      
+      if (metricsIntervalRef.current) clearInterval(metricsIntervalRef.current);
+      metricsIntervalRef.current = setInterval(() => {
+        if (firstTokenTimeRef.current && tokensCountRef.current > 0) {
+          const elapsedSec = (Date.now() - firstTokenTimeRef.current) / 1000;
+          if (elapsedSec > 0) {
+             setMetrics(m => ({ ...m, tokensPerSec: tokensCountRef.current / elapsedSec }));
+          }
+        }
+      }, 100);
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -245,26 +299,50 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
       let accumulatedText = "";
       let firstChunkReceived = false;
 
+      let buffer = "";
+
       while (!done) {
         const { value, done: doneReading } = await reader.read();
         done = doneReading;
 
         if (value) {
-          const chunk = decoder.decode(value, { stream: true });
-          accumulatedText += chunk;
+          buffer += decoder.decode(value, { stream: true });
+          
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() || "";
+          
+          for (const part of parts) {
+            if (part.startsWith("data: ")) {
+              const content = part.slice(6);
+              if (content.startsWith('{"error"')) {
+                throw new Error(content);
+              }
+              try {
+                const parsed = JSON.parse(content);
+                if (parsed.text !== undefined) {
+                  accumulatedText += parsed.text;
+                } else {
+                  accumulatedText += content;
+                }
+                tokensCountRef.current++;
+              } catch (e) {
+                accumulatedText += content; 
+                tokensCountRef.current++;
+              }
+            }
+          }
 
           if (!firstChunkReceived && accumulatedText.trim()) {
             firstChunkReceived = true;
-            // If we are looking at this chat, show stream
+            if (!firstTokenTimeRef.current) {
+               firstTokenTimeRef.current = Date.now();
+               setMetrics(m => ({ ...m, ttft: firstTokenTimeRef.current! - startTimeRef.current! }));
+            }
             if (currentSessionIdRef.current === sessionId) {
               setStreaming(true);
             }
           }
 
-          // CRITICAL: Only call setMessages if we are currently viewing THIS session.
-          // If the user switches to Chat B, currentSessionIdRef.current will be "Chat B".
-          // sessionId (from closure) is "Chat A". They won't match.
-          // So we skip the update, but the loop continues draining the stream (saving to DB).
           if (currentSessionIdRef.current === sessionId) {
             setMessages(prev =>
               prev.map(msg =>
@@ -275,6 +353,14 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
             );
           }
         }
+      }
+
+      if (!isGuest && accumulatedText) {
+        await supabase.from("chat_messages").insert({
+          session_id: sessionId,
+          role: "assistant",
+          content: accumulatedText
+        });
       }
     } catch (error: unknown) {
       if (error instanceof Error && error.name === 'AbortError') return;
@@ -288,10 +374,9 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
               : msg
           )
         );
-        setConnectionStatus('offline');
       }
     } finally {
-      // Clear global busy state
+      if (metricsIntervalRef.current) clearInterval(metricsIntervalRef.current);
       setGeneratingSessionId(prev => (prev === sessionId ? null : prev));
 
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
@@ -325,7 +410,6 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
         return;
       }
     } else if (!activeSessionId && isGuest) {
-      // Create temporary guest session
       activeSessionId = `guest-${Date.now()}`;
       setCurrentSessionId(activeSessionId);
       currentSessionIdRef.current = activeSessionId;
@@ -388,24 +472,13 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 128)}px`;
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
     }
   }, [input]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isGenerating]);
-
-  useEffect(() => {
-    const checkConnection = async () => {
-      try {
-        setConnectionStatus("online");
-      } catch {
-        setConnectionStatus("offline");
-      }
-    };
-    checkConnection();
-  }, []);
 
   useEffect(() => {
     const handleResize = () => {
@@ -474,7 +547,12 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
     e.stopPropagation();
     if (!confirm("Are you sure you want to delete this chat?")) return;
     try {
-      await deleteSession(sessionId, getAuthHeaders());
+      if (!sessionId.startsWith('guest-') && !isGuest) {
+        await deleteSession(sessionId, getAuthHeaders());
+      } else {
+        // Just remove from in-memory cache for guest sessions
+        delete guestMessagesCacheRef.current[sessionId];
+      }
       setSessions(prev => prev.filter(s => s.id !== sessionId));
       if (currentSessionId === sessionId) {
         handleNewChat();
@@ -482,17 +560,6 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
     } catch (err) {
       console.error("Failed to delete session", err);
     }
-  };
-
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedImage(file);
-    }
-  };
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
   const copyToClipboard = (text: string) => {
@@ -524,380 +591,271 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
   };
 
   return (
-    <div className="flex h-[100dvh] w-full items-center justify-center p-0 md:p-6 lg:p-8">
-      {/* Glass Container */}
-      <div className="relative flex h-full w-full max-w-[1400px] overflow-hidden rounded-none md:rounded-3xl border-0 md:border border-white/40 bg-white/30 shadow-none md:shadow-2xl backdrop-blur-xl ring-0 md:ring-1 ring-white/10 md:h-[90vh]">
-
-        {/* Sidebar */}
-        <div className={`fixed inset-y-0 left-0 z-50 w-[280px] h-full bg-white/90 backdrop-blur-3xl border-r border-white/20 transition-all duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] md:relative md:inset-auto md:z-auto md:bg-white/40 md:backdrop-blur-xl flex flex-col ${sidebarOpen ? 'translate-x-0 md:w-80' : '-translate-x-full md:translate-x-0 md:w-0 md:overflow-hidden'}`}>
-          <div className="p-4 md:p-6 flex items-center justify-between border-b border-white/10">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 shadow-lg shadow-indigo-500/20 text-white">
-                <Bot className="w-6 h-6" />
-              </div>
-              <h2 className="text-xl font-bold tracking-tight text-slate-800">
-                LLM Chat
-              </h2>
+    <div className="flex h-[100dvh] w-full bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-gray-100 overflow-hidden font-sans transition-colors duration-200">
+      
+      {/* Sidebar */}
+      <div className={`fixed inset-y-0 left-0 z-50 flex flex-col h-full bg-gray-50 dark:bg-[#111] transition-all duration-300 ease-in-out md:relative ${sidebarOpen ? 'w-[260px] translate-x-0' : 'w-0 -translate-x-full md:translate-x-0 overflow-hidden'}`}>
+        
+        {/* Top Buttons */}
+        <div className="p-3 flex flex-col gap-1">
+          <button
+            className="flex w-full items-center gap-2 p-2 rounded-md hover:bg-gray-200 dark:hover:bg-[#2f2f2f] transition-colors text-sm font-medium"
+            onClick={handleNewChat}
+          >
+            <div className="w-6 h-6 flex items-center justify-center">
+               <Box className="w-4 h-4" />
             </div>
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="p-2 rounded-lg hover:bg-white/40 md:hidden text-slate-600 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="p-4 relative">
-            {isGuest && guestWarning && (
-              <div className="absolute top-[-40px] left-4 right-4 flex items-center justify-between text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2 shadow-sm animate-in fade-in slide-in-from-bottom-2 z-30">
-                <span>Login to save your chat history permanently.</span>
-                <button onClick={() => setGuestWarning(false)} className="ml-2 hover:bg-indigo-100 p-0.5 rounded">
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-            <button
-              className="group w-full flex items-center gap-3 p-4 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:scale-[1.02] transition-all duration-300"
-              onClick={handleNewChat}
-            >
-              <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform duration-300" />
-              <span className="font-semibold">New Chat</span>
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-4 py-2 custom-scrollbar">
-            <h3 className="text-xs font-bold text-slate-500 px-4 py-2 uppercase tracking-widest mb-2">History</h3>
-            {historyError ? (
-              <div className="px-4 py-3 text-xs text-red-500 bg-red-50 rounded-lg mx-2 border border-red-100">
-                Failed to load history. <br /> Check connection.
-              </div>
-            ) : sessions.length > 0 ? (
-              <div className="space-y-1">
-                {sessions.map((sess) => (
-                  <div
-                    key={sess.id}
-                    onClick={() => { loadSessionMessages(sess.id); if (window.innerWidth < 768) setSidebarOpen(false); }}
-                    className={`group relative flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all duration-200 ${currentSessionId === sess.id ? 'bg-white/60 border-white/40 shadow-sm' : 'bg-transparent border-transparent hover:bg-white/40 hover:border-white/20'}`}
-                  >
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      {generatingSessionId === sess.id ? (
-                        <Loader2 className="w-4 h-4 text-indigo-600 animate-spin shrink-0" />
-                      ) : (
-                        <MessageSquare className="w-4 h-4 text-slate-500 shrink-0" />
-                      )}
-                      <p className={`text-sm font-medium truncate ${currentSessionId === sess.id ? 'text-slate-800' : 'text-slate-600'}`}>
-                        {sess.title || "New Chat"}
-                      </p>
-                    </div>
-                    <button
-                      onClick={(e) => handleDeleteSession(e, sess.id)}
-                      className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all"
-                      title="Delete Chat"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-10 text-slate-400 opacity-60">
-                <MessageCircle className="w-8 h-8 mb-2" />
-                <span className="text-sm">No recent chats</span>
-              </div>
-            )}
-          </div>
-
-          <div className="p-4 border-t border-white/10 bg-white/10 backdrop-blur-sm">
-            <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/40 transition-colors cursor-pointer border border-transparent hover:border-white/20 group">
-              <div className="h-10 w-10 rounded-full bg-gradient-to-br from-pink-400 to-rose-400 flex items-center justify-center shadow-sm text-white font-bold">
-                {isGuest
-                  ? guestName[0]?.toUpperCase()
-                  : (session?.user?.user_metadata?.given_name?.[0] || session?.user?.user_metadata?.name?.[0] || session?.user?.email?.[0])?.toUpperCase()}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-slate-800 truncate">
-                  {isGuest
-                    ? guestName
-                    : (session?.user?.user_metadata?.given_name || session?.user?.user_metadata?.name || session?.user?.email?.split('@')[0])}
-                </p>
-                <p className="text-xs text-slate-500 truncate">{isGuest ? 'Guest Access' : 'Verified User'}</p>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors"
-                title="Logout"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
+            <span>New Chat</span>
+            <div className="ml-auto">
+              <Plus className="w-4 h-4" />
             </div>
-          </div>
+          </button>
+          <button
+            className="flex w-full items-center gap-2 p-2 rounded-md hover:bg-gray-200 dark:hover:bg-[#2f2f2f] transition-colors text-sm font-medium text-gray-600 dark:text-gray-300"
+            onClick={() => router.push('/')}
+          >
+            <div className="w-6 h-6 flex items-center justify-center">
+               <Home className="w-4 h-4" />
+            </div>
+            <span>Back to Main Page</span>
+          </button>
         </div>
 
-        {/* Overlay for mobile sidebar */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 md:hidden animate-in fade-in duration-200"
-            onClick={() => setSidebarOpen(false)}
-          />
+        {/* Guest Warning */}
+        {isGuest && guestWarning && (
+          <div className="mx-3 mb-2 p-2 text-xs rounded bg-gray-200 dark:bg-[#2f2f2f] flex items-center justify-between">
+            <span>Login to save history.</span>
+            <button onClick={() => setGuestWarning(false)}><X className="w-3 h-3" /></button>
+          </div>
         )}
 
-        {/* Main Chat Area */}
-        <div className="flex-1 flex flex-col h-full bg-white/20 relative w-full">
+        {/* History List */}
+        <div className="flex-1 overflow-y-auto px-3 py-2 custom-scrollbar">
+          <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 px-2 py-2 mb-1">History</h3>
+          {historyError ? (
+            <div className="px-2 py-2 text-xs text-red-500">Failed to load history.</div>
+          ) : sessions.length > 0 ? (
+            <div className="space-y-1">
+              {sessions.map((sess) => (
+                <div
+                  key={sess.id}
+                  onClick={() => { loadSessionMessages(sess.id); if (window.innerWidth < 768) setSidebarOpen(false); }}
+                  className={`group relative flex items-center gap-2 p-2 rounded-md cursor-pointer transition-colors text-sm ${currentSessionId === sess.id ? 'bg-gray-200 dark:bg-[#2f2f2f] font-medium' : 'hover:bg-gray-200 dark:hover:bg-[#2f2f2f]'}`}
+                >
+                  <MessageSquare className="w-4 h-4 text-gray-400 shrink-0" />
+                  <p className="truncate flex-1">
+                    {sess.title || "New Chat"}
+                  </p>
+                  <button
+                    onClick={(e) => handleDeleteSession(e, sess.id)}
+                    className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-gray-300 dark:hover:bg-gray-600 transition-all text-gray-500 hover:text-red-500"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+             <div className="px-2 py-2 text-xs text-gray-400">No recent chats</div>
+          )}
+        </div>
 
-          {/* Header */}
-          <header className="absolute top-0 left-0 right-0 h-16 md:h-20 px-3 md:px-6 flex items-center justify-between z-20 bg-gradient-to-b from-white/80 to-transparent backdrop-blur-[2px]">
-            <div className="flex items-center gap-2 md:gap-4 min-w-0 flex-1">
+        {/* User Profile / Settings Bottom Bar */}
+        <div className="p-3 border-t border-gray-200 dark:border-white/10 flex flex-col gap-1">
+          <button
+            onClick={toggleTheme}
+            className="flex items-center gap-3 p-2 rounded-md hover:bg-gray-200 dark:hover:bg-[#2f2f2f] transition-colors cursor-pointer text-sm font-medium w-full"
+          >
+            <div className="w-5 h-5 flex items-center justify-center text-gray-500">
+               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </div>
+            <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+          </button>
+
+          <div className="flex items-center gap-3 p-2 rounded-md hover:bg-gray-200 dark:hover:bg-[#2f2f2f] transition-colors cursor-pointer group">
+            <div className="h-7 w-7 rounded bg-gray-800 dark:bg-white text-white dark:text-black flex items-center justify-center text-xs font-bold shrink-0">
+              {isGuest
+                ? guestName[0]?.toUpperCase()
+                : (session?.user?.user_metadata?.given_name?.[0] || session?.user?.user_metadata?.name?.[0] || session?.user?.email?.[0])?.toUpperCase()}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">
+                {isGuest
+                  ? guestName
+                  : (session?.user?.user_metadata?.given_name || session?.user?.user_metadata?.name || session?.user?.email?.split('@')[0])}
+              </p>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-500 transition-all"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Overlay for mobile */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col relative min-w-0 h-full">
+        
+        {/* Header */}
+        <header className="sticky top-0 z-20 flex items-center justify-between p-3 min-h-[60px] bg-white/80 dark:bg-[#0a0a0a]/80 backdrop-blur-sm">
+          <div className="flex items-center gap-2">
+            {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
-                className={`p-2 rounded-xl hover:bg-white/50 text-slate-700 transition-all flex-shrink-0 ${sidebarOpen ? 'hidden md:flex' : 'flex'}`}
+                className="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-[#2f2f2f] transition-colors text-gray-500"
               >
                 <Menu className="w-5 h-5" />
               </button>
+            )}
+            
+            {/* Model Selector */}
+            <div className="relative">
+              <button
+                onClick={() => setIsModelMenuOpen(!isModelMenuOpen)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#2f2f2f] transition-colors text-lg font-semibold text-gray-700 dark:text-gray-200"
+              >
+                <span>{selectedModel === 'model-3' ? 'TinyLlama' : selectedModel === 'model-2' ? 'SmolLM2' : 'Gemma 3'}</span>
+                <ChevronDown className="w-4 h-4 text-gray-400" />
+              </button>
+              
+              {isModelMenuOpen && (
+                <div className="absolute top-full left-0 mt-1 w-48 py-1 rounded-lg bg-white dark:bg-[#2f2f2f] border border-gray-200 dark:border-gray-700 shadow-xl z-50">
+                  <button onClick={() => { setSelectedModel('model-1'); setIsModelMenuOpen(false); }} className={`w-full text-left px-4 py-2 text-sm transition-colors ${selectedModel === 'model-1' ? 'bg-gray-100 dark:bg-gray-800' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                    Gemma 3
+                  </button>
+                  <button onClick={() => { setSelectedModel('model-2'); setIsModelMenuOpen(false); }} className={`w-full text-left px-4 py-2 text-sm transition-colors ${selectedModel === 'model-2' ? 'bg-gray-100 dark:bg-gray-800' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                    SmolLM2
+                  </button>
+                  <button onClick={() => { setSelectedModel('model-3'); setIsModelMenuOpen(false); }} className={`w-full text-left px-4 py-2 text-sm transition-colors ${selectedModel === 'model-3' ? 'bg-gray-100 dark:bg-gray-800' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                    TinyLlama
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
 
-              <div className="relative group flex-shrink-1 min-w-0">
-                <button
-                  onClick={() => setIsModelMenuOpen(!isModelMenuOpen)}
-                  className="flex items-center gap-2 px-3 md:px-4 py-2 md:py-2.5 rounded-full bg-white/60 hover:bg-white/80 border border-white/60 shadow-sm hover:shadow-md transition-all duration-300 cursor-pointer max-w-full"
-                >
-                  <div className={`w-2 h-2 rounded-full flex-shrink-0 ${connectionStatus === 'online' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]' : 'bg-amber-500 animate-pulse'}`} />
-                  <span className="font-semibold text-xs md:text-sm tracking-wide text-slate-700 truncate block">
-                    {selectedModel === 'smollm' ? 'SmolLM2' : 'Gemma 3'} <span className="hidden sm:inline opacity-75">({selectedModel === 'smollm' ? 'Multimodal' : 'Text Only'})</span>
-                  </span>
-                  <ChevronDown className={`w-3.5 h-3.5 md:w-4 md:h-4 text-slate-500 transition-transform duration-300 flex-shrink-0 ${isModelMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {isModelMenuOpen && (
-                  <div className="absolute top-full left-0 mt-2 w-64 p-1 rounded-2xl bg-white/80 backdrop-blur-xl border border-white/50 shadow-xl origin-top-left animate-in fade-in zoom-in-95 duration-200 z-50">
-                    <button onClick={() => { setSelectedModel('smollm'); setIsModelMenuOpen(false); }} className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${selectedModel === 'smollm' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-white/50'}`}>SmolLM2 (135M){selectedModel === 'smollm' && <div className="w-1.5 h-1.5 rounded-full bg-indigo-600" />}</button>
-                    <button onClick={() => { setSelectedModel('gemma'); setSelectedImage(null); setIsModelMenuOpen(false); }} className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${selectedModel === 'gemma' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-white/50'}`}>Gemma 3 (270M){selectedModel === 'gemma' && <div className="w-1.5 h-1.5 rounded-full bg-indigo-600" />}</button>
-                  </div>
-                )}
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto w-full scroll-smooth no-scrollbar">
+          {messages.length === 0 && !isFetchingHistory && !isGenerating ? (
+            <div className="flex flex-col items-center justify-center h-full px-4 text-center pb-20">
+              <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-[#2f2f2f] flex items-center justify-center mb-6">
+                <Box className="w-8 h-8 text-gray-900 dark:text-white" />
+              </div>
+              <h2 className="text-2xl font-medium mb-8">How can I help you today?</h2>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full max-w-2xl">
+                {[
+                  { icon: MessageCircle, title: "Draft an email", desc: "Write a professional email" },
+                  { icon: Zap, title: "Explain a concept", desc: "Quantum computing simplified" },
+                  { icon: Globe, title: "Generate ideas", desc: "Startup business brainstorm" },
+                  { icon: Command, title: "Code assistance", desc: "React component help" },
+                ].map((item, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setInput(item.desc)}
+                    className="flex flex-col items-start p-4 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-[#151515] transition-colors text-left"
+                  >
+                    <h3 className="font-medium text-sm mb-1">{item.title}</h3>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{item.desc}</p>
+                  </button>
+                ))}
               </div>
             </div>
-
-            <div className="flex items-center gap-2"></div>
-          </header>
-
-          {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto pt-20 md:pt-24 pb-28 md:pb-32 px-4 md:px-8 scroll-smooth no-scrollbar">
-            {messages.length === 0 && !isFetchingHistory && !isGenerating ? (
-              <div className="h-full flex flex-col items-center justify-center text-center p-4 animate-in fade-in duration-700">
-                <div className="mb-6 md:mb-8 relative">
-                  <div className="absolute inset-0 bg-violet-500/20 blur-3xl rounded-full"></div>
-                  <div className="relative p-5 md:p-6 bg-white/60 rounded-[2rem] shadow-xl border border-white/50 backdrop-blur-md">
-                    <Sparkles className="w-10 h-10 md:w-12 md:h-12 text-violet-600" />
+          ) : (
+            <div className="max-w-3xl mx-auto w-full pb-32">
+               {isFetchingHistory && messages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center pt-20 text-gray-400">
+                    <Loader2 className="w-6 h-6 animate-spin mb-4" />
                   </div>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl font-bold mb-4 bg-gradient-to-r from-violet-600 to-indigo-600 bg-clip-text text-transparent">
-                  Hello, {isGuest ? "Guest" : (session?.user?.user_metadata?.given_name || "there")}!
-                </h2>
-                <p className="text-slate-600 mb-8 md:mb-10 text-base md:text-lg max-w-md leading-relaxed">
-                  I&apos;m your personal AI assistant running on <strong>{selectedModel === 'smollm' ? 'SmolLM2' : 'Gemma 3-270M'}</strong>.
-                  How can I help you be productive today?
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 w-full max-w-3xl">
-                  {[
-                    { icon: MessageCircle, title: "Draft an email", desc: "Write a professional email" },
-                    { icon: Zap, title: "Explain a concept", desc: "Quantum computing simplified" },
-                    { icon: Globe, title: "Generate ideas", desc: "Startup business brainstorm" },
-                    { icon: Command, title: "Code assistance", desc: "React component help" },
-                  ].map((item, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setInput(item.desc)}
-                      className="group flex flex-col items-start p-4 md:p-5 rounded-2xl bg-white/40 hover:bg-white/70 border border-white/40 hover:border-white/60 shadow-sm hover:shadow-md transition-all duration-300 text-left"
-                    >
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 rounded-lg bg-indigo-50/50 text-indigo-600 group-hover:scale-110 transition-transform">
-                          <item.icon className="w-5 h-5" />
-                        </div>
-                        <h3 className="font-semibold text-slate-800 text-sm md:text-base">{item.title}</h3>
-                      </div>
-                      <p className="text-xs md:text-sm text-slate-500 pl-1">{item.desc}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="max-w-4xl mx-auto w-full space-y-6 md:space-y-8">
-                {isFetchingHistory && messages.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center pt-20 text-slate-400">
-                    <Loader2 className="w-8 h-8 animate-spin mb-4 text-indigo-500" />
-                    <p>Loading chat history...</p>
-                  </div>
-                ) : (
-                  <>
+               ) : (
+                 <div className="flex flex-col gap-6 p-4">
                     {messages.map((msg) => {
                       if (msg.role === "ai" && !msg.text && !msg.image && !msg.audioUrl) return null;
 
                       return (
-                        <div
-                          key={msg.id}
-                          className={`flex gap-3 md:gap-4 ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}
-                        >
-                          <div className={`flex-shrink-0 w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-md ${msg.role === "user"
-                            ? "bg-gradient-to-br from-violet-600 to-indigo-600 text-white"
-                            : "bg-white text-violet-600 border border-violet-100"
-                            }`}>
-                            {msg.role === "user" ? <User className="w-4 h-4 md:w-5 md:h-5" /> : <Bot className="w-5 h-5 md:w-6 md:h-6" />}
-                          </div>
-
-                          <div className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"} max-w-[90%] md:max-w-[75%]`}>
-                            <div className={`p-4 md:p-5 rounded-2xl shadow-sm backdrop-blur-sm ${msg.role === "user"
-                              ? "bg-gradient-to-br from-violet-600 to-indigo-600 text-white rounded-tr-sm"
-                              : "bg-white/70 border border-white/50 text-slate-800 rounded-tl-sm"
-                              }`}>
-                              {msg.image && (
-                                <div className="relative mb-3 rounded-2xl overflow-hidden border border-white/10 bg-black/20 shadow-sm transition-all hover:border-white/20">
-                                  <img
-                                    src={msg.image}
-                                    alt="User upload"
-                                    className="max-h-64 w-auto object-contain block"
-                                  />
-                                </div>
-                              )}
-
-                              {msg.audioUrl && (
-                                <div className={`mb-2 w-full md:w-64 ${msg.text ? 'border-b border-white/20 pb-2' : ''}`}>
-                                  <audio controls src={msg.audioUrl} className="w-full h-10 rounded" />
-                                </div>
-                              )}
-
-                              {msg.transcribing ? (
-                                <div className="flex items-center gap-2 text-sm italic opacity-80 mt-2">
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                  <span>Transcribing...</span>
-                                </div>
-                              ) : (
-                                msg.text && (
-                                  <div className={`leading-relaxed text-sm md:text-[15px] ${msg.role === 'user' ? 'text-indigo-50 whitespace-pre-wrap break-words' : 'text-slate-700'}`}>
-                                    {msg.role === 'ai' ? (
-                                      <MarkdownRenderer content={msg.text} />
-                                    ) : (
-                                      msg.text
-                                    )}
-                                  </div>
-                                )
-                              )}
+                        <div key={msg.id} className="w-full flex">
+                          {/* User Message */}
+                          {msg.role === 'user' ? (
+                            <div className="max-w-[80%] ml-auto bg-gray-100 dark:bg-[#151515] text-gray-900 dark:text-white px-5 py-3.5 rounded-3xl rounded-tr-sm text-[15px] leading-relaxed border border-transparent dark:border-gray-800">
+                              {msg.text}
                             </div>
-
-                            <div className="flex items-center gap-3 mt-2 px-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                              <span className="text-[10px] md:text-xs font-medium text-slate-400">{formatDate(msg.timestamp)}</span>
-                              {msg.role === "ai" && (
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    onClick={() => handleFeedback(msg.id, 'like')}
-                                    className={`p-1.5 rounded-full hover:bg-white/50 transition-colors ${msg.liked ? 'text-green-500 bg-green-50/50' : 'text-slate-400'}`}
-                                  >
-                                    <ThumbsUp className="w-3.5 h-3.5" />
+                          ) : (
+                            /* AI Message */
+                            <div className="w-full flex items-start gap-4">
+                              <div className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 flex items-center justify-center shrink-0 mt-0.5">
+                                <Box className="w-4 h-4 text-gray-700 dark:text-gray-300" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="text-[15px] leading-relaxed text-gray-800 dark:text-gray-200">
+                                  <MarkdownRenderer content={msg.text} />
+                                </div>
+                                <div className="flex items-center gap-2 mt-2 opacity-0 hover:opacity-100 transition-opacity focus-within:opacity-100">
+                                  <button onClick={() => copyToClipboard(msg.text)} className="p-1 rounded text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                                    <Copy className="w-4 h-4" />
                                   </button>
-                                  <button
-                                    onClick={() => handleFeedback(msg.id, 'dislike')}
-                                    className={`p-1.5 rounded-full hover:bg-white/50 transition-colors ${msg.disliked ? 'text-red-500 bg-red-50/50' : 'text-slate-400'}`}
-                                  >
-                                    <ThumbsDown className="w-3.5 h-3.5" />
+                                  <button onClick={() => handleFeedback(msg.id, 'like')} className="p-1 rounded text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                                    <ThumbsUp className="w-4 h-4" />
                                   </button>
-                                  <button
-                                    onClick={() => copyToClipboard(msg.text)}
-                                    className="p-1.5 rounded-full hover:bg-white/50 text-slate-400 transition-colors"
-                                  >
-                                    <Copy className="w-3.5 h-3.5" />
+                                  <button onClick={() => handleFeedback(msg.id, 'dislike')} className="p-1 rounded text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                                    <ThumbsDown className="w-4 h-4" />
                                   </button>
                                 </div>
-                              )}
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </div>
                       );
                     })}
 
-                    {isGenerating && showLoadingAnimation && messages.length > 0 && (
-                      <div className="flex gap-4">
-                        <div className="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 rounded-full bg-white text-violet-600 border border-violet-100 flex items-center justify-center shadow-md">
-                          <Bot className="w-5 h-5 md:w-6 md:h-6" />
+                    {isGenerating && messages.length > 0 && (
+                      <div className="w-full flex items-start gap-4">
+                        <div className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 flex items-center justify-center shrink-0 mt-0.5">
+                          <Box className="w-4 h-4 text-gray-700 dark:text-gray-300" />
                         </div>
-                        <div className="p-4 md:p-6 rounded-2xl rounded-tl-sm bg-white/70 border border-white/50 shadow-sm backdrop-blur-sm">
-                          <div className="flex space-x-2">
-                            <div className="w-2.5 h-2.5 rounded-full bg-violet-400/60 animate-bounce"></div>
-                            <div className="w-2.5 h-2.5 rounded-full bg-violet-400/60 animate-bounce" style={{ animationDelay: '0.15s' }}></div>
-                            <div className="w-2.5 h-2.5 rounded-full bg-violet-400/60 animate-bounce" style={{ animationDelay: '0.3s' }}></div>
-                          </div>
+                        <div className="flex items-center h-8">
+                           <div className="w-2 h-2 rounded-full bg-gray-400 animate-bounce mr-1"></div>
+                           <div className="w-2 h-2 rounded-full bg-gray-400 animate-bounce mr-1" style={{ animationDelay: '0.15s' }}></div>
+                           <div className="w-2 h-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '0.3s' }}></div>
                         </div>
                       </div>
                     )}
-                  </>
-                )}
+                 </div>
+               )}
+               <div ref={messagesEndRef} className="h-4" />
+            </div>
+          )}
+        </div>
 
-                <div ref={messagesEndRef} className="h-4" />
-              </div>
-            )}
-          </div>
+        {/* Input Area */}
+        <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-white via-white dark:from-[#0a0a0a] dark:via-[#0a0a0a] to-transparent pt-10 z-30">
+           <div className="max-w-3xl mx-auto relative">
+              
+              {/* Metrics Overlay */}
+              {streaming && metrics.ttft !== null && (
+                 <div className="absolute -top-10 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-gray-900 dark:bg-white text-white dark:text-black px-4 py-1.5 rounded-full text-[10px] font-mono tracking-widest uppercase font-bold shadow-lg opacity-90 transition-all z-40">
+                    <span className="flex items-center gap-1"><div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div> TTFT: {metrics.ttft}ms</span>
+                    <span className="opacity-50">|</span>
+                    <span>Tokens/sec: {metrics.tokensPerSec ? metrics.tokensPerSec.toFixed(1) : '...'}</span>
+                 </div>
+              )}
 
-          {/* Input Area */}
-          <div className="absolute bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-white/80 via-white/60 to-transparent z-20">
-            {selectedImage && (
-              <div className="absolute bottom-full left-4 md:left-6 mb-2 flex items-center justify-between bg-white/80 backdrop-blur-md p-2 md:p-3 pr-4 rounded-xl shadow-lg border border-white/50 animate-in slide-in-from-bottom-2">
-                <div className="flex items-center gap-3">
-                  <div className="h-8 w-8 md:h-10 md:w-10 bg-indigo-50 rounded-lg flex items-center justify-center text-indigo-600">
-                    <ImageIcon className="w-4 h-4 md:w-5 md:h-5" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-bold text-slate-500 uppercase">Attached</p>
-                    <p className="text-xs md:text-sm font-medium text-slate-800 truncate max-w-[120px] md:max-w-[150px]">{selectedImage.name}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSelectedImage(null)}
-                  className="ml-4 p-1 rounded-full hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-
-            <div className="max-w-4xl mx-auto relative">
-              <div className={`relative flex items-end gap-2 p-2 rounded-[1.5rem] bg-white/70 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(31,38,135,0.07)] transition-shadow duration-300 ${input || selectedImage ? 'shadow-xl ring-1 ring-indigo-500/20' : ''}`}>
-
-                <div className="flex gap-1 mb-1 flex-shrink-0">
-                  {selectedModel !== 'gemma' ? (
-                    <>
-                      <button
-                        onClick={() => fileInputRef.current?.click()}
-                        className="p-2 md:p-3 rounded-full hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 transition-all active:scale-95"
-                        disabled={isGenerating || streaming || recorderStatus === "recording"}
-                        title="Upload image"
-                      >
-                        <ImageIcon className="w-5 h-5" />
-                      </button>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleImageUpload}
-                      />
-                    </>
-                  ) : (
-                    <div
-                      className="p-2 md:p-3 rounded-full text-slate-300 cursor-not-allowed"
-                      title="Images not supported with Gemma (text-only model)"
-                    >
-                      <ImageIcon className="w-5 h-5" />
-                    </div>
-                  )}
-
-                  <AudioRecorder
-                    onStop={handleRecordingStop}
-                    disabled={isGenerating || streaming || recorderStatus === "recording"}
-                    onStatusChange={setRecorderStatus}
-                  />
-                </div>
-
+              <div className="relative flex items-end gap-2 p-2 rounded-2xl bg-gray-100 dark:bg-[#111] border border-transparent focus-within:border-gray-300 dark:focus-within:border-gray-600 transition-colors">
+                
                 <textarea
                   ref={textareaRef}
-                  className="w-full max-h-32 py-2.5 md:py-3.5 px-2 bg-transparent border-0 focus:ring-0 focus:outline-none placeholder:text-slate-400 text-slate-700 resize-none font-medium leading-relaxed custom-scrollbar text-sm md:text-base"
-                  placeholder="Ask me anything..."
+                  className="w-full max-h-[200px] min-h-[44px] py-3 px-3 bg-transparent border-0 focus:ring-0 focus:outline-none placeholder:text-gray-500 dark:placeholder:text-gray-400 text-gray-900 dark:text-white resize-none text-[15px] leading-relaxed no-scrollbar"
+                  placeholder="Message Inference Mesh..."
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -908,36 +866,33 @@ export default function ChatComponent({ session, guestName, isGuest }: ChatProps
                 {isGenerating || streaming ? (
                   <button
                     onClick={stopGeneration}
-                    className="mb-1 p-2 md:p-3 rounded-full bg-red-50 text-red-500 hover:bg-red-100 transition-all duration-300 shadow-lg active:scale-95 flex-shrink-0"
-                    title="Stop generating"
+                    className="mb-1 mr-1 p-2 rounded-full bg-gray-800 dark:bg-white text-white dark:text-black flex-shrink-0"
                   >
-                    <div className="w-5 h-5 flex items-center justify-center">
-                      <div className="w-3 h-3 bg-current rounded-sm" />
+                    <div className="w-4 h-4 flex items-center justify-center">
+                      <div className="w-2 h-2 bg-current rounded-sm" />
                     </div>
                   </button>
                 ) : (
                   <button
                     onClick={() => sendMessage()}
                     disabled={recorderStatus === "recording" || (!input.trim() && !selectedImage)}
-                    className={`mb-1 p-2 md:p-3 rounded-full transition-all duration-300 shadow-lg flex-shrink-0 ${input.trim() || selectedImage
-                      ? "bg-gradient-to-tr from-violet-600 to-indigo-600 text-white hover:shadow-indigo-500/30 hover:scale-105 active:scale-95"
-                      : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                    className={`mb-1 mr-1 p-2 rounded-full flex-shrink-0 transition-colors ${input.trim() || selectedImage
+                      ? "bg-gray-800 hover:bg-gray-900 dark:bg-white dark:hover:bg-gray-200 text-white dark:text-black"
+                      : "bg-gray-300 dark:bg-gray-600 text-white dark:text-gray-400 cursor-not-allowed"
                       }`}
                   >
-                    <Send className={`w-5 h-5 ${input.trim() || selectedImage ? 'ml-0.5' : ''}`} />
+                    <Send className="w-4 h-4" />
                   </button>
                 )}
               </div>
-
-              <div className="absolute -bottom-6 left-0 right-0 text-center">
-                <p className="text-[9px] md:text-[10px] font-medium text-slate-400">
-                  AI can make mistakes. Verify important info.
+              <div className="text-center mt-2">
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  Inference Mesh can make mistakes. Verify important information.
                 </p>
               </div>
-            </div>
-          </div>
-
+           </div>
         </div>
+
       </div>
     </div>
   );

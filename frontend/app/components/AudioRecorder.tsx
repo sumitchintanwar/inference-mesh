@@ -47,15 +47,15 @@ export default function AudioRecorder({ onStop, disabled, onStatusChange }: Audi
 
     if (status === "recording") {
         return (
-            <div className="flex items-center gap-2 bg-red-50 rounded-full pr-3 md:pr-4 pl-1 py-1 transition-all animate-in slide-in-from-left-2">
+            <div className="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 rounded-full pr-3 md:pr-4 pl-1 py-1 transition-all animate-in slide-in-from-left-2 border border-gray-200 dark:border-gray-700">
                 <button
                     onClick={stopRecording}
-                    className="p-2 rounded-full bg-red-500 text-white hover:bg-red-600 shadow-md transition-all active:scale-95"
+                    className="p-1.5 md:p-2 rounded-full bg-red-500 text-white hover:bg-red-600 transition-all active:scale-95"
                     title="Stop and Transcribe"
                 >
                     <StopCircle className="w-4 h-4 md:w-5 md:h-5 fill-current" />
                 </button>
-                <span className="text-[10px] md:text-xs font-mono font-medium text-red-500 min-w-[3ch]">
+                <span className="text-[10px] md:text-xs font-mono font-medium text-gray-700 dark:text-gray-300 min-w-[3ch]">
                     {formatDuration(recordingTime)}
                 </span>
             </div>
@@ -66,7 +66,7 @@ export default function AudioRecorder({ onStop, disabled, onStatusChange }: Audi
         <button
             onClick={handleStart}
             disabled={disabled}
-            className="p-2 md:p-3 rounded-full hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 transition-all active:scale-95"
+            className="p-2 md:p-3 rounded-full text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-[#2f2f2f] transition-all active:scale-95 disabled:opacity-50"
             title="Record audio"
         >
             <Mic className="w-5 h-5" />

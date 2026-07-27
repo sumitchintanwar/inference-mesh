@@ -1,3 +1,5 @@
+import { createBrowserClient } from "@supabase/ssr";
+
 export interface DBMessage {
   id: number;
   role: string;
@@ -14,78 +16,65 @@ export interface DBSession {
   updated_at: string;
 }
 
-export interface TranscriptionResponse {
-  text: string;
-  audio_url?: string;
-}
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
 
-// Debugging: Log the environment variable to see what Vercel is actually injecting
-console.log("Environment API URL:", process.env.NEXT_PUBLIC_API_BASE_URL);
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const getSupabaseClient = () => {
+  return createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  );
+};
 
 export const createSession = async (title: string, headers: Record<string, string>): Promise<DBSession | null> => {
-  const res = await fetch(`${API_BASE_URL}/sessions`, {
-    method: "POST",
-    headers: {
-      ...headers,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ title }),
-  });
-  
-  if (!res.ok) {
-    throw new Error(`Failed to create session: ${res.statusText}`);
-  }
-  
-  return res.json();
+  const supabase = getSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from("chat_sessions")
+    .insert({ user_id: user.id, title })
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
 };
 
 export const fetchSessions = async (headers: Record<string, string>): Promise<DBSession[]> => {
-  const res = await fetch(`${API_BASE_URL}/sessions`, {
-    headers,
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch sessions: ${res.statusText}`);
-  }
-  return res.json();
+  const supabase = getSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from("chat_sessions")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("updated_at", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data || [];
 };
 
 export const fetchSessionMessages = async (sessionId: string, headers: Record<string, string>): Promise<DBMessage[]> => {
-  const res = await fetch(`${API_BASE_URL}/sessions/${sessionId}/messages`, {
-    headers,
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch messages: ${res.statusText}`);
-  }
-  return res.json();
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("chat_messages")
+    .select("*")
+    .eq("session_id", sessionId)
+    .order("created_at", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return data || [];
 };
 
 export const deleteSession = async (sessionId: string, headers: Record<string, string>): Promise<void> => {
-  const res = await fetch(`${API_BASE_URL}/sessions/${sessionId}`, {
-    method: "DELETE",
-    headers,
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to delete session: ${res.statusText}`);
-  }
-};
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from("chat_sessions")
+    .delete()
+    .eq("id", sessionId);
 
-export const transcribeAudio = async (
-  formData: FormData,
-  headers: Record<string, string>
-): Promise<TranscriptionResponse> => {
-  const response = await fetch(`${API_BASE_URL}/transcribe`, {
-    method: "POST",
-    headers,
-    body: formData,
-  });
-
-  if (!response.ok) {
-    throw new Error("Transcription failed");
-  }
-
-  return response.json();
+  if (error) throw new Error(error.message);
 };
 
 export const sendChatRequest = async (
@@ -93,10 +82,16 @@ export const sendChatRequest = async (
   headers: Record<string, string>,
   signal: AbortSignal
 ): Promise<Response> => {
-  const response = await fetch(`${API_BASE_URL}/chat`, {
+  const model = formData.get("model") as string;
+  const prompt = formData.get("prompt") as string;
+
+  const response = await fetch('/api/chat', {
     method: "POST",
-    headers,
-    body: formData,
+    headers: {
+      ...headers,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ model, prompt }),
     signal,
   });
 
@@ -105,4 +100,11 @@ export const sendChatRequest = async (
   }
 
   return response;
+};
+
+export const transcribeAudio = async (
+  formData: FormData,
+  headers: Record<string, string>
+): Promise<{ text: string, audio_url?: string }> => {
+  throw new Error("Audio transcription is currently unsupported by the Go backend.");
 };

@@ -2,6 +2,8 @@
 
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
 interface MarkdownRendererProps {
   content: string;
@@ -19,20 +21,29 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
           ),
           code: ({ className, children, ...props }) => {
             const isInline = !className; 
+            const match = /language-(\w+)/.exec(className || '');
             
-            if (isInline) {
+            if (isInline || !match) {
                return (
-                  <code {...props} className="bg-gray-200 dark:bg-gray-700 rounded px-1 py-0.5 text-xs md:text-sm font-mono text-pink-600 dark:text-pink-400 break-words">
+                  <code {...props} className="bg-gray-100 dark:bg-[#2f2f2f] rounded px-1.5 py-0.5 text-xs md:text-sm font-mono text-gray-900 dark:text-gray-100 break-words border border-gray-200 dark:border-gray-700">
                     {children}
                   </code>
                );
             }
             
             return (
-               <div className="overflow-x-auto rounded-md bg-gray-900 text-gray-100 p-3 md:p-4 my-2 md:my-3">
-                  <code {...props} className="font-mono text-[10px] md:text-xs whitespace-pre">
-                    {children}
-                  </code>
+               <div className="overflow-hidden rounded-lg my-4 border border-gray-200 dark:border-gray-800 shadow-sm monochrome-code bg-gray-50 dark:bg-[#111]">
+                 <div className="flex items-center px-4 py-2 bg-gray-100 dark:bg-[#151515] border-b border-gray-200 dark:border-gray-800">
+                   <span className="text-[10px] uppercase tracking-wider font-semibold text-gray-500">{match[1]}</span>
+                 </div>
+                 <SyntaxHighlighter
+                   style={vscDarkPlus}
+                   language={match[1]}
+                   PreTag="div"
+                   customStyle={{ margin: 0, padding: '1rem', background: 'transparent', fontSize: '12px' }}
+                 >
+                   {String(children).replace(/\n$/, '')}
+                 </SyntaxHighlighter>
                </div>
             );
           },
