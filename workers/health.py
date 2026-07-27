@@ -1,6 +1,6 @@
 import time
 from typing import Dict, Any
-from .metrics import worker_health_check_duration
+from metrics import worker_health_check_duration
 
 class HealthMonitor:
     """

@@ -150,7 +150,8 @@ func GenerateStream(workerClient *worker.Client) http.HandlerFunc {
 					logger.Info("Streaming inference completed", "model", req.Model)
 					return
 				}
-				fmt.Fprintf(w, "data: %s\n\n", token)
+				tokenBytes, _ := json.Marshal(map[string]string{"text": token})
+				fmt.Fprintf(w, "data: %s\n\n", string(tokenBytes))
 				flusher.Flush()
 
 				// Record time-to-first-flush at the HTTP handler level

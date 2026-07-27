@@ -1,0 +1,12 @@
+{
+    "OS": "Windows 10 (10.0.26200)",
+    "CPU": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "Core_Count": 4,
+    "Logical_Cores": 8,
+    "RAM_GB": 31.75,
+    "Python_Version": "3.10.11",
+    "Go_Version": "go1.24.3",
+    "Docker_Version": "Docker version 29.5.3, build d1c06ef",
+    "CUDA_Version": "Not available/CPU mode",
+    "GPU": "NVIDIA GeForce MX350, 2048 MiB"
+}

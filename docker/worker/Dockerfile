@@ -10,9 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy worker specific code
 COPY workers/ ./
 
-# Install python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
-RUN pip install --no-cache-dir grpcio-tools
+# Install python dependencies (install PyTorch CPU specifically to save massive GPU bloat)
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir -r requirements.txt grpcio-tools
 
 # Copy proto definitions from the gateway side
 COPY gateway/proto /proto

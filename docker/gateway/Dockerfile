@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.22-alpine AS builder
+FROM golang:1.25-alpine AS builder
 
 # Install protoc and protobuf-dev for compiling gRPC definitions
 RUN apk add --no-cache protoc protobuf-dev

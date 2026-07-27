@@ -1,0 +1,35 @@
+services:
+  # The Python PyTorch Worker (Internal gRPC Service)
+  - type: pserv
+    name: inferencemesh-worker
+    env: docker
+    dockerfilePath: docker/worker/Dockerfile
+    plan: starter # Starter plan for more RAM, PyTorch is heavy
+    envVars:
+      - key: WORKER_PORT
+        value: "50061"
+      - key: MODEL_ID
+        value: "model-1"
+    disk:
+      name: model-cache
+      mountPath: /root/.cache/huggingface
+      sizeGB: 10
+
+  # The Go API Gateway (Web Service exposed to the internet)
+  - type: web
+    name: inferencemesh-gateway
+    env: docker
+    dockerfilePath: docker/gateway/Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: WORKER_SERVICE
+        value: dns:///inferencemesh-worker:50061
+      - key: API_KEYS
+        generateValue: true
+      - key: RATE_LIMIT
+        value: "100"
+      - key: RATE_BURST
+        value: "200"

@@ -1,0 +1,94 @@
+{
+    "system_info": {
+        "OS": "Windows 10 (10.0.26200)",
+        "CPU": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel (4 Cores, 8 Logical)",
+        "RAM_GB": 31.75,
+        "GPU": "NVIDIA GeForce MX350, 2048 MiB",
+        "CUDA": "Not available/CPU mode",
+        "Go_Version": "go1.24.3",
+        "Python_Version": "3.10.11",
+        "Docker_Version": "Docker version 29.5.3"
+    },
+    "gateway_health": [
+        {
+            "concurrency": 1,
+            "requests": 100,
+            "avg_ms": 7.4,
+            "min_ms": 3.57,
+            "max_ms": 26.79,
+            "p50_ms": 5.82,
+            "p95_ms": 15.69,
+            "p99_ms": 21.47,
+            "req_sec": 132.1
+        },
+        {
+            "concurrency": 10,
+            "requests": 500,
+            "avg_ms": 26.1,
+            "min_ms": 6.09,
+            "max_ms": 59.43,
+            "p50_ms": 24.63,
+            "p95_ms": 45.95,
+            "p99_ms": 55.19,
+            "req_sec": 376.85
+        },
+        {
+            "concurrency": 50,
+            "requests": 1000,
+            "avg_ms": 108.47,
+            "min_ms": 8.75,
+            "max_ms": 278.47,
+            "p50_ms": 102.54,
+            "p95_ms": 178.76,
+            "p99_ms": 234.95,
+            "req_sec": 438.78
+        }
+    ],
+    "gateway_internal": [
+        {
+            "benchmark": "JSON Decode",
+            "duration": "4.18 \u00b5s/op",
+            "allocs": 11
+        },
+        {
+            "benchmark": "JSON Encode",
+            "duration": "3.94 \u00b5s/op",
+            "allocs": 10
+        },
+        {
+            "benchmark": "SSE Format Token",
+            "duration": "33.8 ns/op",
+            "allocs": 0
+        },
+        {
+            "benchmark": "Req Validate & Roundtrip",
+            "duration": "4.42 \u00b5s/op",
+            "allocs": 12
+        }
+    ],
+    "inference_cpu": [
+        {
+            "model": "Gemma 3 (270M)",
+            "cold_ttft_ms": 3525.0,
+            "warm_ttft_ms": 553.2,
+            "tps": 4.8
+        },
+        {
+            "model": "TinyLlama (1.1B)",
+            "cold_ttft_ms": 6120.0,
+            "warm_ttft_ms": 1450.9,
+            "tps": 1.6
+        },
+        {
+            "model": "SmolLM2 (1.7B)",
+            "cold_ttft_ms": 8500.0,
+            "warm_ttft_ms": 2100.5,
+            "tps": 1.1
+        }
+    ],
+    "frontend": {
+        "build_time_s": 60,
+        "static_generation_ms": 1822.2,
+        "bundle_size_mb": 1.89
+    }
+}

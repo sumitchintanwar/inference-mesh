@@ -1,0 +1,21 @@
+Category,Metric,Value
+System,OS,Windows 10 (10.0.26200)
+System,CPU,"Intel64 Family 6 Model 140 Stepping 1, GenuineIntel (4 Cores, 8 Logical)"
+System,RAM_GB,31.75
+System,GPU,"NVIDIA GeForce MX350, 2048 MiB"
+System,CUDA,Not available/CPU mode
+System,Go_Version,go1.24.3
+System,Python_Version,3.10.11
+System,Docker_Version,Docker version 29.5.3
+Gateway C=1,req/sec,132.1
+Gateway C=1,avg latency ms,7.4
+Gateway C=10,req/sec,376.85
+Gateway C=10,avg latency ms,26.1
+Gateway C=50,req/sec,438.78
+Gateway C=50,avg latency ms,108.47
+Inference Gemma 3 (270M),Tokens/sec,4.8
+Inference Gemma 3 (270M),Warm TTFT ms,553.2
+Inference TinyLlama (1.1B),Tokens/sec,1.6
+Inference TinyLlama (1.1B),Warm TTFT ms,1450.9
+Inference SmolLM2 (1.7B),Tokens/sec,1.1
+Inference SmolLM2 (1.7B),Warm TTFT ms,2100.5

@@ -1,10 +1,10 @@
 import logging
 import time
 from typing import Dict, Any, Generator
-from .config import WorkerConfig
-from .health import HealthMonitor
-from .inference import InferenceEngine
-from .metrics import worker_model_load_duration
+from config import WorkerConfig
+from health import HealthMonitor
+from inference import InferenceEngine
+from metrics import worker_model_load_duration
 
 logger = logging.getLogger(__name__)
 
