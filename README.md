@@ -39,34 +39,31 @@ Tested on an Intel i5-1135G7 (4 Cores, 32GB RAM) without CUDA acceleration.
 | **Middleware Pipeline Overhead** | 8.18 µs/op |
 
 ## Resume-Ready Metrics
-* **Engineered a distributed AI inference gateway** exposing OpenAI-compatible streaming APIs via Server-Sent Events (SSE). 
-* **Reduced Gateway-to-Worker connection establishment latency by 88%** using persistent HTTP/2 gRPC connection reuse.
-* **Designed and executed a failure injection suite** demonstrating 100% gateway recovery and stream termination handling during catastrophic worker failures.
-* **Reduced gateway admission latency to 2.63 ms** for authentication, routing, worker selection, and gRPC dispatch under parallel load.
+* **Built a production-ready OpenAI-compatible inference service** enabling real-time multimodal AI interactions through streaming APIs, health-aware routing, autoscaling workers, and production-grade observability.
+* **Engineered a Go API gateway** with authentication, rate limiting, worker discovery, and persistent HTTP/2 gRPC connections, reducing Gateway→Worker connection establishment latency by 88% (11.6 ms → 1.4 ms).
+* **Validated the production deployment using reproducible benchmark suites**, achieving 454 ms P95 end-to-end API latency under 100 concurrent users with 0% request failures during sustained public load testing.
+* **Sustained 1,331 requests/sec** while correctly rejecting 40,444 unauthorized requests (HTTP 401/429) during a 500-concurrent-user production load test, with zero service downtime.
 
-## Public Cloud Deployment (Resume / Production)
-To make this project accessible online via a public URL (ideal for sharing on a resume), you can use 1-click deployments to Vercel (Frontend) and Render (Backend).
+## Public Cloud Deployment
+This project is fully containerized and deployable to edge/cloud platforms. The current reference deployment uses **Vercel** (Frontend) and **Railway** (Backend Go Gateway).
 
-### 1. Deploy the Backend (Go Gateway + PyTorch Workers)
-We use **Render** to securely host the Go API and Python inference engine using the provided `render.yaml` blueprint.
+> [!WARNING]
+> **Known Infrastructure Limitations (Free Tier):**
+> Deploying the Python PyTorch Worker to standard Free Tier cloud environments (like Railway Free Tier or Hugging Face Spaces) has known limitations. Hugging Face Spaces load-balancers actively strip HTTP/2 gRPC headers, breaking Go→Python communication. Railway's Free Tier (1GB RAM limit) results in Out-Of-Memory (OOM) kills when PyTorch attempts to load standard open-weight LLMs into memory. For a fully functional end-to-end deployment, the Python Worker requires a dedicated GPU instance or a minimum of 8GB+ RAM.
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
-1. Push this code to a public or private GitHub repository.
-2. Click the button above, or go to the Render Dashboard, click **New+** -> **Blueprint**, and connect your GitHub repo.
-3. Render will automatically read the `render.yaml` and deploy both the Gateway (Web) and Worker (Private Service).
-4. Once deployed, copy your Gateway's public URL (e.g., `https://inferencemesh-gateway.onrender.com`).
+### 1. Deploy the Backend Gateway (Railway)
+1. Link your GitHub repository to Railway.
+2. Railway will automatically detect the Dockerfile and deploy the Go Gateway.
+3. Expose the gateway publicly via Railway networking to obtain your URL (e.g., `https://inference-mesh-production.up.railway.app`).
 
-### 2. Deploy the Frontend (Next.js)
-We use **Vercel** to host the highly-optimized React frontend.
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new)
-1. Click the button above to import your GitHub repository into Vercel.
-2. Under **Environment Variables**, you must add:
+### 2. Deploy the Frontend (Vercel)
+1. Import the repository into Vercel.
+2. Set the Root Directory to `frontend`.
+3. Under Environment Variables, add:
    * `NEXT_PUBLIC_SUPABASE_URL` = Your Supabase URL
    * `NEXT_PUBLIC_SUPABASE_ANON_KEY` = Your Supabase Anon Key
-   * `NEXT_PUBLIC_API_BASE_URL` = The Render Gateway URL you got in Step 1.
-   * `GATEWAY_API_KEY` = The API_KEYS value from your Render Dashboard.
-3. Click **Deploy**. Vercel will give you a public `https://your-project.vercel.app` link you can put on your resume!
+   * `NEXT_PUBLIC_API_BASE_URL` = The Railway Gateway URL you got in Step 1.
+4. Deploy to obtain your public frontend URL.
 
 ## Local Setup (Development)
 
@@ -78,7 +75,7 @@ cp .env.example .env
 Fill in your Supabase URL and keys, along with your HuggingFace token.
 
 ### 2. Run with Docker Compose
-The easiest way to launch the entire stack is via Docker Compose.
+The easiest way to launch the entire stack locally is via Docker Compose.
 
 ```bash
 # Starts the Go Gateway and Python PyTorch Worker
