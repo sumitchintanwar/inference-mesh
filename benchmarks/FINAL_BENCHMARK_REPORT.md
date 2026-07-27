@@ -150,11 +150,11 @@ Formal queueing scalability benchmarks remain future work.
 ```
 
 ## 9. Reliability & Chaos Testing
-*Measures system recovery behavior during catastrophic failures. Collected via `chaos_test.ps1` continuous polling script.*
+*Measures system recovery behavior during catastrophic failures. Collected via `scripts\chaos_test.ps1` continuous polling script.*
 
 **Failure Injection Methodology:**
 * **Command used:** `docker kill inferencemesh-worker-1` mid-stream
-* **Restart policy:** `always` (simulated via manual restart script in `chaos_test.ps1`)
+* **Restart policy:** `always` (simulated via manual restart script in `scripts\chaos_test.ps1`)
 * **Recovery trigger:** Gateway gRPC auto-reconnect backoff algorithm
 * **Worker health probe interval:** 10s (configured in `docker-compose.yml`)
 
@@ -169,7 +169,7 @@ Formal queueing scalability benchmarks remain future work.
 
 *Reproduction:*
 ```powershell
-.\chaos_test.ps1
+.\scripts\chaos_test.ps1
 ```
 
 ## 10. Memory Scaling
